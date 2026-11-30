@@ -9,6 +9,15 @@ Linux x64, Windows x64 and macOS ARM64 pipeline; publication depends on its nati
 checks, tests, packaging and startup validation, including Apple signing and
 notarization for macOS. No live bank retrieval or payment was performed locally.
 
+The separate RustSec check identified RUSTSEC-2026-0592 in `url` 2.5.8 during
+release preparation. Publication was cancelled before a release existed, and the
+lockfile was updated to the patched `url` 2.5.9 and its required
+`form_urlencoded` 1.2.3 dependency. The license bundle and release packages are
+regenerated from the corrected commit.
+The corrected lockfile passed `cargo audit --deny unsound --deny yanked`; the
+four existing unmaintained-package warnings remain visible and no advisory is
+ignored. The 204 workspace tests, Clippy, Debug build and license check passed again.
+
 ## Account refresh progress — November 30, 2026
 
 The busy dialog lists each account with its display name, IBAN/account number and

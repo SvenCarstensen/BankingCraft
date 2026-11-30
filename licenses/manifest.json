@@ -3,7 +3,7 @@
   "generator": "cargo-about 0.9.3; scripts/update-licenses.py",
   "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13) (Homebrew)",
   "sha256": {
-    "Cargo.lock": "2edaea2f58976117a515f381159129a3a865ac21c67a5ffd2e3b3c3b2982cc32",
+    "Cargo.lock": "21faa0d7425b9608b3d2081e2ad5e20ea4cae17618eba72e3582e2f9b61f166c",
     "Cargo.toml": "5567c9dd001bdb2c471b7bf95c4673a607186f6a76e97e796129f35e24f789d7",
     "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "THIRD_PARTY_NOTICES.md": "904e6ed93aaae0acfd8ba1a67313e29e55050aab3becbb0cdfcc31a90a9275a4",
@@ -37,7 +37,7 @@
     "licenses/native/ring/LICENSE-BoringSSL": "005fc765ddc5115da796cca915baa9557abae13ff35e0a47c47affc56f6c414d",
     "licenses/native/ring/LICENSE-other-bits": "f025ccfb7dfb6bdfedc75ca0f67acc69e6fb4998143d834f7c2f38a29989680f",
     "licenses/native/ring/third_party/fiat/LICENSE": "9eacbcb81be660840c714a560a9d65ba07913db98dd4baf969f78dd499fdd60f",
-    "licenses/rust-dependencies.html": "1d6215590a328e7c002ce2de5e9c3bd9a488416c1dd70721d2ca58335fb42a8f",
+    "licenses/rust-dependencies.html": "665ebd77d63a29ba88e4de6f3dd05921eeccd487ab529cd3a2e1dfee3cf87871",
     "licenses/rust-runtime/COPYRIGHT-library.html": "e865f7bd5018634399d00f92f049ccfa84a4c1d60c2483d1a81eb63a5038d659",
     "licenses/rust-runtime/LICENSE-APACHE": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
     "licenses/rust-runtime/LICENSE-MIT": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1",

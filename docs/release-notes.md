@@ -21,6 +21,11 @@ refreshes account views while synchronization is still running. It remains an
 
 ## Downloads and upgrading
 
+The URL parser is updated to `url` 2.5.9, which fixes a stack overflow when
+resolving the origin of deeply nested `blob:` URLs
+([RUSTSEC-2026-0592](https://rustsec.org/advisories/RUSTSEC-2026-0592)).
+The dependency audit is checked before publication.
+
 Existing encrypted vaults remain compatible; this update adds no vault migration.
 The instant-payment and scheduled-transfer behavior from 0.2.1 is retained.
 
