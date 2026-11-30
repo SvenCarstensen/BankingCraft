@@ -1,5 +1,14 @@
 # Testing
 
+## Version 0.2.2 release preparation — November 30, 2026
+
+The versioned 0.2.2 workspace passed **204 tests** (8 explicitly ignored tests),
+Clippy with warnings treated as errors, a Debug build and **25 release-tooling tests**.
+Workspace and macOS bundle versions agree. The release uses the existing hosted
+Linux x64, Windows x64 and macOS ARM64 pipeline; publication depends on its native
+checks, tests, packaging and startup validation, including Apple signing and
+notarization for macOS. No live bank retrieval or payment was performed locally.
+
 ## Account refresh progress — November 30, 2026
 
 The busy dialog lists each account with its display name, IBAN/account number and

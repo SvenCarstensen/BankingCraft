@@ -59,17 +59,17 @@ filename and key derivation remain compatible.
 
 ## Downloads
 
-Get the [0.2.1 alpha release](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.2.1)
-for Linux x64, Windows x64 or Apple Silicon Macs. Version 0.2.1 fixes instant transfers
-with a dedicated FinTS payment operation and persistent status queries, and implements
-scheduled transfers with bank-supplied lead-time limits. These paths have been tested
-offline; production Postbank acceptance is not established by those tests.
+Get the [0.2.2 alpha release](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.2.2)
+for Linux x64, Windows x64 or Apple Silicon Macs. Version 0.2.2 lists individual
+accounts and their retrieval status during synchronization, including shared card-account
+requests, and updates balances, transactions and totals in the background as results
+are applied. The instant and scheduled transfer support from 0.2.1 is retained.
 The existing [0.1.0 Intel download](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.1.0)
 remains available unchanged. The macOS app and DMG are Developer ID signed and Apple notarized.
 The signing identity is **Sven Carstensen (Y322FFQ9N6)**, the authorized Apple account;
 AppCreation GmbH remains the app's publisher. Windows packages are not Authenticode signed.
 
-See the [0.2.1 release notes](docs/release-notes.md) and
+See the [0.2.2 release notes](docs/release-notes.md) and
 [installation instructions](docs/releases.md) for package choices, signature verification
 and platform requirements. Existing vaults remain compatible; the alpha limitations above
 still apply. Earlier `v0.0.10` downloads do not contain these backend and signing updates.
@@ -601,11 +601,12 @@ native worker. Sharing libraries with GnuCash does not establish
 identical security: BankingCraft's UI, IPC, encrypted persistence, packaging and
 payment authorization are separate code requiring review.
 
-Local verification for 0.2.1 on November 18, 2026 passed **202 workspace tests** (8 ignored),
-Clippy with warnings as errors, 25 release-tooling tests, a Debug build, native offline
-regressions and ASan/UBSan payment/adapter checks. New coverage includes nine payment-XML
-variants, bank capabilities, scheduled-date limits, persisted instant-payment references,
-bounded status-only polling and recovery after lost responses. No real payment was sent.
+Local verification for 0.2.2 on November 30, 2026 passed **204 workspace tests** (8 ignored),
+Clippy with warnings as errors, 25 release-tooling tests and a Debug build. New coverage
+checks individual and shared account retrieval, background view updates and protection
+against stale updates after locking the vault. Tests use synthetic accounts; no live
+bank retrieval or payment was performed for this change. The existing native offline
+and payment regressions remain part of the release pipeline.
 Earlier live
 Postbank PIN/TAN checks retrieved account data, balances and
 transactions, including credit-card transactions; the updated synchronization display was

@@ -11,9 +11,9 @@ including its Intel package and checksums, remain available unchanged.
 
 ## Downloads and installation
 
-Get [version 0.2.1](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.2.1)
+Get [version 0.2.2](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.2.2)
 from GitHub Releases. It is an early-alpha release for evaluation.
-The filenames below use `VERSION=0.2.1`; choose the package for your operating system and CPU.
+The filenames below use `VERSION=0.2.2`; choose the package for your operating system and CPU.
 
 | Asset | Target and installation |
 | --- | --- |
@@ -48,7 +48,13 @@ including limited live bank/payment validation. Public builds use BankingCraft's
 registered FinTS identity; activation may still vary by bank. Machine-local test overrides
 and banking data are excluded from release packages. Packaged startup tests do not contact a bank.
 
-### Upgrading to 0.2.1
+### Upgrading to 0.2.2
+
+This version adds the per-account progress list and live background view updates.
+Existing encrypted vaults require no migration. Shared bank requests and the
+payment status handling introduced in 0.2.1 are retained.
+
+### Payment status metadata introduced in 0.2.1
 
 Synchronize the bank connection to refresh the selected account's payment capabilities.
 Instant transfers require both payment and status-query support; scheduled transfers
@@ -93,7 +99,7 @@ tools; ordinary installation does not require them.
    `publish=false` and `sign_macos=true` to validate signed packages without creating a release.
    An explicit `sign_macos=false` allows ad-hoc macOS test artifacts without Apple credentials.
 4. After a successful run, create and push an annotated tag matching the version, for example
-   `git tag -a v0.2.2 -m 'BankingCraft 0.2.2'` and `git push origin v0.2.2`.
+   `git tag -a v0.2.3 -m 'BankingCraft 0.2.3'` and `git push origin v0.2.3`.
 
 Alternatively, run the workflow on `master` with **publish** checked. This builds and tests the
 current version, then creates its tag and publishes the release only after every check passes.
