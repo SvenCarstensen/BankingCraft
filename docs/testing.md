@@ -1,5 +1,22 @@
 # Testing
 
+## Account refresh progress — November 30, 2026
+
+The busy dialog lists each account with its display name, IBAN/account number and
+retrieval status. Completed accounts refresh the background view while subsequent
+accounts are still loading. Synthetic full-access and scoped-refresh tests verify
+balances, transactions, totals and sync timestamps before the next account returns,
+including native progress suppression and the card-account batch path. The existing
+shared bank request is retained; its selected accounts remain visible during retrieval.
+Queued updates are discarded after a vault
+lock or session change. The dialog layout is checked at 1100 × 680 and 1360 × 860
+in dark and light themes.
+
+`./scripts/test-business.sh` passed after integration with the current 0.2.1 sources:
+204 tests, 8 explicitly ignored tests, license verification and Clippy with warnings
+treated as errors. The checks use synthetic accounts; no live bank retrieval was
+performed.
+
 ## Version 0.2.1 release preparation — November 18, 2026
 
 Local macOS verification passed **202 workspace tests** (8 ignored), Clippy with warnings

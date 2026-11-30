@@ -28,12 +28,15 @@ struct Bank { numbers: Vec<String>, requests: Arc<Mutex<Vec<String>>> }
 #[test]
 fn refresh_progress_tracks_account_and_operation_despite_native_messages() {
     use banking::Interaction;
+    use crate::ui::Model;
     struct ProgressBank {
         bank: Bank,
         accounts: Vec<Account>,
         bridge: Bridge,
         app: crate::AppWindow,
         observed: Arc<Mutex<Vec<String>>>,
+        snapshots: Arc<Mutex<Vec<crate::ui::state::Data>>>,
+        batched: bool,
     }
     impl ProgressBank {
         fn observe(&self) {
@@ -42,9 +45,11 @@ fn refresh_progress_tracks_account_and_operation_despite_native_messages() {
             self.bridge.progress("Using GnuTLS default ciphers.");
             self.app.pump(&egui::Context::default());
             self.observed.lock().unwrap().push(self.app.global::<AppState>().get_busy_text().to_string());
+            self.snapshots.lock().unwrap().push(self.app.global::<AppState>().snapshot());
         }
     }
     impl RefreshClient for ProgressBank {
+        fn prepare_reads(&mut self, _: Vec<aqbanking::ReadRequest>) -> banking::Result<bool> { Ok(self.batched) }
         fn accounts(&mut self) -> banking::Result<Vec<Account>> { self.observe(); Ok(self.accounts.clone()) }
         fn current_accounts(&mut self, accounts: Vec<Account>) -> banking::Result<Vec<Account>> { self.observe(); Ok(accounts) }
         fn balance(&mut self, a: &Account) -> banking::Result<Option<banking::Balance>> { self.observe(); self.bank.balance(a) }
@@ -54,34 +59,72 @@ fn refresh_progress_tracks_account_and_operation_despite_native_messages() {
         fn finish(self) -> banking::State { self.bank.finish() }
     }
     i18n::with_language(i18n::Language::German, || {
-        for scoped in [false, true] {
+        for (scoped,batched) in [(false,false),(true,false),(false,true),(true,true)] {
             let app=crate::AppWindow::new().unwrap();
             let mut ctx=context(); ctx.bridge=Bridge::new(app.as_weak());
+            let st=app.global::<AppState>();
+            st.set_unlocked(true); st.set_busy(true); st.set_tx_period(0);
+            ctx.running.store(true,Ordering::Release);
             let (access,selected)={
                 let mut v=ctx.vault.lock().unwrap(); demo::add_demo(&mut v);
+                v.transactions.clear();
                 v.accesses[0].name="Testbank".into();
                 let access=v.accesses[0].clone();
                 let selected=v.accounts.iter_mut().filter(|a| a.access_id==access.id).take(2).enumerate().map(|(i,a)| {
                     a.display_name=if i==0 {"Giro privat"} else {""}.into();
                     a.account.product="Sparkonto".into(); a.account.kind=1;
                     a.account.allowed=vec!["HKSAL".into(),"HKKAZ".into()];
+                    a.last_sync=None;
                     (a.account.clone(),a.id)
                 }).collect::<Vec<_>>();
                 (access,selected)
             };
             assert_eq!(selected.len(),2);
+            crate::VIEW.with(|vs| {
+                *vs.borrow_mut()=Default::default();
+                view::refresh_all(&app,&ctx.vault.lock().unwrap(),&mut vs.borrow_mut());
+            });
+            let before=st.snapshot();
             let observed=Arc::new(Mutex::new(Vec::new()));
+            let snapshots=Arc::new(Mutex::new(Vec::new()));
             let bridge=ctx.bridge.with_application_progress();
             let bank=Bank {numbers:selected.iter().map(|(a,_)|a.account_number.clone()).collect(),requests:Default::default()};
-            let client=ProgressBank {bank,accounts:selected.iter().map(|(a,_)|a.clone()).collect(),bridge:bridge.clone(),app:app.clone(),observed:observed.clone()};
-            sync_with_client(&ctx,&access,scoped.then_some(selected),client).unwrap();
-            assert_eq!(*observed.lock().unwrap(),[
+            let client=ProgressBank {bank,accounts:selected.iter().map(|(a,_)|a.clone()).collect(),bridge:bridge.clone(),app:app.clone(),observed:observed.clone(),snapshots:snapshots.clone(),batched};
+            sync_with_client(&ctx,&access,scoped.then_some(selected.clone()),client).unwrap();
+            let expected = if batched {[
+                "Testbank: Kontodaten aktualisieren …",
+                "Testbank: Salden und Umsätze abrufen …",
+                "Testbank: Salden und Umsätze abrufen …",
+                "Testbank: Salden und Umsätze abrufen …",
+                "Testbank: Salden und Umsätze abrufen …",
+            ]} else {[
                 "Testbank: Kontodaten aktualisieren …",
                 "Giro privat · Testbank: Saldo abrufen …",
                 "Giro privat · Testbank: Umsätze abrufen …",
                 "Sparkonto · Testbank: Saldo abrufen …",
                 "Sparkonto · Testbank: Umsätze abrufen …",
-            ]);
+            ]};
+            assert_eq!(*observed.lock().unwrap(), expected);
+            let snapshots=snapshots.lock().unwrap();
+            assert_eq!(snapshots[0].busy_accounts.len(),2,"show known accounts during discovery");
+            assert!(snapshots[0].busy_accounts.iter().all(|r|r.status==RefreshStatus::Waiting));
+            assert_ne!(snapshots[0].busy_accounts[0].number,snapshots[0].busy_accounts[1].number);
+            assert_eq!(snapshots[1].busy_accounts[0].status,if batched {RefreshStatus::Batch} else {RefreshStatus::Balance});
+            assert_eq!(snapshots[2].busy_accounts[0].status,if batched {RefreshStatus::Batch} else {RefreshStatus::Transactions});
+            assert_eq!(snapshots[1].busy_accounts[1].status,if batched {RefreshStatus::Batch} else {RefreshStatus::Waiting});
+            let during_second=&snapshots[3];
+            assert!(during_second.busy && ctx.running.load(Ordering::Acquire));
+            assert_eq!(during_second.busy_accounts[0].status,RefreshStatus::Done);
+            assert_eq!(during_second.busy_accounts[1].status,if batched {RefreshStatus::Batch} else {RefreshStatus::Balance});
+            let first=during_second.accounts.iter().find(|r|r.id==selected[0].1 as i32).unwrap();
+            assert_eq!(first.booked_balance,view::fmt_eur(123.into()));
+            assert_ne!(first.last_sync,before.accounts.iter().find(|r|r.id==first.id).unwrap().last_sync);
+            let second=during_second.accounts.iter().find(|r|r.id==selected[1].1 as i32).unwrap();
+            assert_eq!(second.booked_balance,before.accounts.iter().find(|r|r.id==second.id).unwrap().booked_balance);
+            assert_ne!(during_second.total_balance,before.total_balance);
+            assert!(during_second.tx_rows.iter().any(|row|row.purpose=="Synthetic scoped refresh"));
+            app.pump(&egui::Context::default());
+            assert!(st.snapshot().busy_accounts.iter().all(|row|row.status==RefreshStatus::Done));
             // Suppression belongs only to this client, not to later jobs.
             ctx.bridge.progress("Other job"); app.pump(&egui::Context::default());
             assert_eq!(app.global::<AppState>().get_busy_text(),"Other job");
@@ -89,6 +132,27 @@ fn refresh_progress_tracks_account_and_operation_despite_native_messages() {
             assert!(bridge.cancelled());
         }
     });
+}
+
+#[test]
+fn queued_account_updates_cannot_repopulate_a_locked_or_replaced_session() {
+    for lock in [false,true] {
+        let app=crate::AppWindow::new().unwrap();
+        let mut ctx=context(); ctx.bridge=Bridge::new(app.as_weak());
+        let (access_id,id)={
+            let mut vault=ctx.vault.lock().unwrap(); demo::add_demo(&mut vault);
+            (vault.accesses[0].id,vault.accounts[0].id)
+        };
+        let mut progress=RefreshProgress::new(&ctx,access_id,None);
+        progress.finished(id,true,false);
+        if lock {ctx.bridge.locked.store(true,Ordering::Release);}
+        else {ctx.bridge.generation.fetch_add(1,Ordering::AcqRel);}
+        app.pump(&egui::Context::default());
+        let data=app.global::<AppState>().snapshot();
+        assert!(data.busy_accounts.is_empty());
+        assert_eq!(crate::ui::Model::row_count(&data.accounts),0);
+        assert!(data.total_balance.is_empty());
+    }
 }
 
 impl RefreshClient for Bank {

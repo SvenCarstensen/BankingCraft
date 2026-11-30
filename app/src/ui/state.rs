@@ -1,5 +1,16 @@
 //! UI view models. Banking data remains owned by the vault.
 use super::{Color, Image, ModelRc, SharedString};
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RefreshStatus { Waiting, Batch, Balance, Transactions, Done, Warning, Skipped }
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RefreshAccountRow {
+    pub id: u32,
+    pub name: String,
+    pub number: String,
+    pub status: RefreshStatus,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CategoryManager {
     pub original: String,
@@ -183,6 +194,7 @@ pub struct Data {
     pub page: i32,
     pub busy: bool,
     pub busy_text: SharedString,
+    pub busy_accounts: Vec<RefreshAccountRow>,
     pub toast: Toast,
     pub last_sync: SharedString,
     pub total_balance: SharedString,
@@ -350,6 +362,7 @@ impl Default for Data {
             page: Default::default(),
             busy: Default::default(),
             busy_text: Default::default(),
+            busy_accounts: Default::default(),
             toast: Default::default(),
             last_sync: Default::default(),
             total_balance: Default::default(),
@@ -648,6 +661,9 @@ impl AppState {
         }
         if before.busy_text != after.busy_text {
             data.busy_text = after.busy_text.clone();
+        }
+        if before.busy_accounts != after.busy_accounts {
+            data.busy_accounts = after.busy_accounts.clone();
         }
         if before.toast != after.toast {
             data.toast = after.toast.clone();
@@ -1181,6 +1197,9 @@ impl AppState {
     }
     pub fn set_busy_text(&self, value: SharedString) {
         self.data.borrow_mut().busy_text = value;
+    }
+    pub fn set_busy_accounts(&self, value: Vec<RefreshAccountRow>) {
+        self.data.borrow_mut().busy_accounts = value;
     }
     pub fn get_toast(&self) -> Toast {
         self.data.borrow().toast.clone()

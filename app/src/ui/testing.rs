@@ -22,6 +22,50 @@ pub fn snapshot(app: &AppWindow, width: u32, height: u32, path: impl AsRef<std::
 }
 
 #[test]
+fn account_refresh_dialog_shows_distinct_accounts_and_fits_the_window() {
+    use super::state::{RefreshAccountRow, RefreshStatus};
+    use egui_kittest::kittest::Queryable;
+    i18n::with_language(i18n::Language::German, || {
+        let app = AppWindow::new().unwrap();
+        let st = app.global::<crate::AppState>();
+        st.set_unlocked(true);
+        st.set_page(1);
+        let mut vault = crate::store::Vault::default();
+        crate::demo::add_demo(&mut vault);
+        crate::view::refresh_all(&app, &vault, &mut Default::default());
+        st.set_busy(true);
+        let title = "Tagesgeld · Testbank: Umsätze abrufen …";
+        st.set_busy_text(title.into());
+        let names = ["Privates Girokonto", "Tagesgeld", "Gemeinschaftskonto für laufende Haushaltsausgaben"];
+        st.set_busy_accounts(names.iter().enumerate().map(|(i, name)| RefreshAccountRow {
+            id: i as u32, name: name.to_string(),
+            number: format!("DE00 0000 0000 0000 0000 0{i}"),
+            status: [RefreshStatus::Done, RefreshStatus::Transactions, RefreshStatus::Waiting][i],
+        }).collect());
+        for (width, height, theme) in [(1100., 680., 2), (1360., 860., 1)] {
+            st.set_theme_mode(theme);
+            let mut harness = harness(&app, width, height);
+            let mut bottom = harness.get_by_label(title).rect().bottom();
+            for (i, (name, status)) in names.iter().zip(["Aktualisiert", "Umsätze abrufen …", "Wartet auf Abruf"]).enumerate() {
+                let name_rect = harness.get_by_label(name).rect();
+                let number = harness.get_by_label(&format!("DE00 0000 0000 0000 0000 0{i}")).rect();
+                let status = harness.get_by_label(status).rect();
+                assert!(name_rect.top() > bottom);
+                assert!(number.top() >= name_rect.bottom() && status.top() >= number.bottom());
+                assert!(name_rect.left() > 0. && name_rect.right() < width);
+                bottom = status.bottom();
+            }
+            assert!(bottom < height - 24.);
+            if let Some(path) = std::env::var_os("BANKINGCRAFT_REFRESH_PREVIEW") {
+                let path = std::path::PathBuf::from(path);
+                std::fs::create_dir_all(&path).unwrap();
+                harness.render().unwrap().save(path.join(format!("refresh-{theme}.png"))).unwrap();
+            }
+        }
+    });
+}
+
+#[test]
 fn long_bank_error_details_copy_the_complete_message_and_close_with_the_toast() {
     use egui_kittest::kittest::Queryable;
     i18n::with_language(i18n::Language::German, || {

@@ -137,12 +137,17 @@ impl Bridge {
 
     pub fn status(&self, text: &str) {
         let t = SharedString::from(text);
+        self.update_ui(move |app| app.global::<AppState>().set_busy_text(t));
+    }
+
+    /// Ignore queued bank updates after the vault locks or the session changes.
+    pub fn update_ui(&self, update: impl FnOnce(&AppWindow) + Send + 'static) {
         let locked = self.locked.clone();
         let generation = self.generation.clone();
         let epoch = self.session_generation();
         let _ = self.weak.upgrade_in_event_loop(move |app| {
             if locked.load(std::sync::atomic::Ordering::Acquire) || generation.load(std::sync::atomic::Ordering::Acquire) != epoch { return; }
-            app.global::<AppState>().set_busy_text(t);
+            update(&app);
         });
     }
 

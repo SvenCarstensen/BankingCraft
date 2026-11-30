@@ -281,6 +281,7 @@ pub(crate) fn reset_vault_view(app: &AppWindow) {
     st.set_so_day("1".into());
     st.set_so_first(chrono::Local::now().date_naive().format("%d.%m.%Y").to_string());
     st.set_busy_text(Default::default());
+    st.set_busy_accounts(Default::default());
     st.set_toast(Default::default());
     st.set_last_sync(Default::default());
     st.set_total_balance(Default::default());

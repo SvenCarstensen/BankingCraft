@@ -1,6 +1,6 @@
 use super::{
     render::{action, Actions},
-    state::Data,
+    state::{Data, RefreshStatus},
     theme::{hex, Theme},
     widgets::*,
     Model,
@@ -470,12 +470,40 @@ pub fn show(
     }
 
     if d.busy {
-        modal(ui, t, "busy", 380., |ui| {
+        let width = if d.busy_accounts.is_empty() { 380. } else { 560. };
+        modal(ui, t, "busy", width, |ui| {
             ui.horizontal(|ui| {
                 ui.add(egui::Spinner::new().size(30.));
 
                 text(ui, &d.busy_text, 14., false, t.text);
             });
+            if !d.busy_accounts.is_empty() {
+                egui::ScrollArea::vertical()
+                    .id_salt("busy-accounts")
+                    .max_height((ui.ctx().content_rect().height() - 230.).clamp(100., 360.))
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        for row in &d.busy_accounts {
+                            ui.separator();
+                            ui.horizontal(|ui| {
+                                let (label, color) = match row.status {
+                                    RefreshStatus::Waiting => ("Wartet auf Abruf", t.text_faint),
+                                    RefreshStatus::Batch => ("Gemeinsamer Abruf läuft …", t.text),
+                                    RefreshStatus::Balance => ("Saldo abrufen …", t.text),
+                                    RefreshStatus::Transactions => ("Umsätze abrufen …", t.text),
+                                    RefreshStatus::Done => ("Aktualisiert", t.positive),
+                                    RefreshStatus::Warning => ("Abruf mit Hinweisen", t.negative),
+                                    RefreshStatus::Skipped => ("Kein unterstützter Abruf", t.text_faint),
+                                };
+                                ui.vertical(|ui| {
+                                    text(ui, &row.name, 14., true, t.text);
+                                    text(ui, &row.number, 11., false, t.text_faint);
+                                    text(ui, tr(label), 12., false, color);
+                                });
+                            });
+                        }
+                    });
+            }
         });
     }
 }

@@ -29,6 +29,10 @@ pub use instant::check_instant;
 #[cfg(test)]
 mod account_refresh_tests;
 
+mod refresh_progress;
+use refresh_progress::RefreshProgress;
+use crate::ui::state::RefreshStatus;
+
 /// The production implementation delegates all bank communication to AqBanking.
 /// Keeping this small interface also permits socket-free refresh regressions.
 trait RefreshClient: Sized {
@@ -114,6 +118,7 @@ impl Ctx {
             let st = app.global::<AppState>();
             st.set_busy(true);
             st.set_busy_text(title);
+            st.set_busy_accounts(Default::default());
         });
         std::thread::spawn(move || {
             *ctx.bridge.pin_cache.lock().unwrap() = None;
@@ -132,6 +137,7 @@ impl Ctx {
             let queued = ctx.bridge.weak.upgrade_in_event_loop(move |app| {
                 let st = app.global::<AppState>();
                 st.set_busy(false);
+                st.set_busy_accounts(Default::default());
                 running.store(false, Ordering::Release);
                 crate::notifications::clear_reader();
                 if notify_sync {
@@ -348,6 +354,7 @@ fn scope_name(ctx: &Ctx, access: &BankAccess, selected: Option<&AccountBatch>) -
 }
 
 fn sync_scope(ctx: &Ctx, access: BankAccess, selected: Option<AccountBatch>) -> JobResult {
+    ctx.bridge.update_ui(|app| app.global::<AppState>().set_busy_accounts(Default::default()));
     if matches!(access.kind, AccessKind::PayPal { .. }) {
         return crate::paypal::sync(ctx, &access, selected).map_err(|e| format!("{}:\n{e}", access.name));
     }
@@ -367,6 +374,7 @@ fn sync_with_client(ctx: &Ctx, access: &BankAccess, selected: Option<AccountBatc
     let mut warnings: Vec<String> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
     let mut new_tx = 0usize;
+    let mut progress = RefreshProgress::new(ctx, access_id, selected.as_ref());
     let result: Result<usize, Error> = (|| {
         ctx.bridge.status(&i18n::tr_format!("{}: Kontodaten aktualisieren …", name));
         let (accounts, ids): (Vec<_>, Vec<_>) = if let Some(accounts) = selected {
@@ -387,6 +395,7 @@ fn sync_with_client(ctx: &Ctx, access: &BankAccess, selected: Option<AccountBatc
             let ids = ctx.vault.lock().unwrap().merge_accounts(access_id, accounts.clone());
             (accounts, ids)
         };
+        progress.accounts(&ids);
         let dates={
             let vault=ctx.vault.lock().unwrap();
             ids.iter().map(|id|vault.last_booking(*id).map(|d|d-Duration::days(10))
@@ -397,6 +406,7 @@ fn sync_with_client(ctx: &Ctx, access: &BankAccess, selected: Option<AccountBatc
                 balance:allowed(a,&["HKSAL","HKKKS","DKKKS"]),transactions:allowed(a,&["HKKAZ","HKCAZ","HKKKU","DKKKU"])})
             .filter(|r|r.balance || r.transactions).collect();
         let batched=client.prepare_reads(reads)?;
+        if batched { progress.batch_started(); }
         let mut updated=0;
         for ((acc, id), from) in accounts.iter().zip(ids).zip(dates) {
             let warnings_before = warnings.len();
@@ -407,6 +417,7 @@ fn sync_with_client(ctx: &Ctx, access: &BankAccess, selected: Option<AccountBatc
             }
             let label = view::account_label(&ctx.vault.lock().unwrap(), id);
             if allowed(acc, &["HKSAL", "HKKKS", "DKKKS"]) {
+                if !batched { progress.status(id, RefreshStatus::Balance); }
                 ctx.bridge.status(&if batched {i18n::tr_format!("{}: Salden und Umsätze abrufen …",name)} else {i18n::tr_format!("{}: Saldo abrufen …", label)});
                 match client.balance(acc) {
                     Ok(Some(b)) => {
@@ -422,6 +433,7 @@ fn sync_with_client(ctx: &Ctx, access: &BankAccess, selected: Option<AccountBatc
                 }
             }
             if allowed(acc, &["HKKAZ", "HKCAZ", "HKKKU", "DKKKU"]) {
+                if !batched { progress.status(id, RefreshStatus::Transactions); }
                 ctx.bridge.status(&if batched {i18n::tr_format!("{}: Salden und Umsätze abrufen …",name)} else {i18n::tr_format!("{}: Umsätze abrufen …", label)});
                 match client.transaction_report(acc, from, None) {
                     Ok(report) => {
@@ -447,10 +459,13 @@ fn sync_with_client(ctx: &Ctx, access: &BankAccess, selected: Option<AccountBatc
                 notes.push(i18n::tr_format!("Umsätze {}: In den aktuellen Kontodaten ist kein unterstützter Umsatzabruf verfügbar.", banking::display::display_account(acc)));
             }
             if fetched { updated+=1; }
-            let mut v = ctx.vault.lock().unwrap();
-            if let Some(s) = v.accounts.iter_mut().find(|s| s.id == id) {
-                if fetched && !unavailable && warnings.len() == warnings_before { s.last_sync = Some(Local::now().naive_local()); }
+            {
+                let mut v = ctx.vault.lock().unwrap();
+                if let Some(s) = v.accounts.iter_mut().find(|s| s.id == id) {
+                    if fetched && !unavailable && warnings.len() == warnings_before { s.last_sync = Some(Local::now().naive_local()); }
+                }
             }
+            progress.finished(id, fetched, unavailable || warnings.len() != warnings_before);
         }
         Ok(updated)
     })();

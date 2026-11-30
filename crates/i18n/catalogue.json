@@ -1,4 +1,5 @@
 {
+  "Gemeinsamer Abruf läuft …": ["Combined retrieval in progress …", "Récupération groupée en cours…", "Consulta conjunta en curso…"],
   "Eingabe am Kartenleser erforderlich": ["Card reader input required", "Saisie requise sur le lecteur de cartes", "Entrada necesaria en el lector de tarjetas"],
   "Bitte die PIN direkt am Kartenleser eingeben und dort bestätigen. Der Dialog wartet höchstens 30 Sekunden.": ["Enter the PIN directly on the card reader and confirm there. The dialog waits up to 30 seconds.", "Saisissez le code PIN sur le lecteur de cartes et confirmez. Le délai maximal est de 30 secondes.", "Introduzca el PIN en el lector de tarjetas y confirme allí. El diálogo espera un máximo de 30 segundos."],
   "Bestätigung am Kartenleser erforderlich": ["Card reader confirmation required", "Confirmation requise sur le lecteur de cartes", "Confirmación necesaria en el lector de tarjetas"],
@@ -98,6 +99,12 @@
   "PIN-Eingabe am Kartenleser": ["PIN entry on the card reader", "Saisie du code PIN sur le lecteur", "Introducción del PIN en el lector"],
   "Automatischer Abbruch in {} s.": ["Automatically cancelling in {} s.", "Annulation automatique dans {} s.", "Cancelación automática en {} s."],
   "Der Hinweis schließt sich nach der Eingabe automatisch.": ["This notice closes automatically after entry.", "Cet avis se ferme automatiquement après la saisie.", "Este aviso se cierra automáticamente después de la entrada."],
+  "Wartet auf Abruf": ["Waiting to refresh", "En attente de récupération", "Esperando la consulta"],
+  "Saldo abrufen …": ["Retrieving balance …", "Récupération du solde…", "Consultando saldo…"],
+  "Umsätze abrufen …": ["Retrieving transactions …", "Récupération des opérations…", "Consultando movimientos…"],
+  "Aktualisiert": ["Updated", "Mis à jour", "Actualizado"],
+  "Abruf mit Hinweisen": ["Refresh with notices", "Récupération avec remarques", "Consulta con avisos"],
+  "Kein unterstützter Abruf": ["No supported retrieval", "Aucune récupération prise en charge", "Sin consulta compatible"],
   "Vorhandene Kategorien ({})": ["Existing categories ({})", "Catégories existantes ({})", "Categorías existentes ({})"],
   "Kategorien": ["Categories", "Catégories", "Categorías"],
   "Vorgegebene und eigene Kategorien für diesen Tresor verwalten.": ["Manage built-in and custom categories for this vault.", "Gérez les catégories prédéfinies et personnelles de ce coffre.", "Gestione las categorías predefinidas y propias de esta bóveda."],
