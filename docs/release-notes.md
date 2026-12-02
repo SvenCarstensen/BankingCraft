@@ -1,35 +1,29 @@
-# BankingCraft 0.2.2
+# BankingCraft 0.2.3
 
-Version 0.2.2 makes account synchronization visible in the retrieval dialog and
-refreshes account views while synchronization is still running. It remains an
-**early-alpha release for evaluation and development**.
+Version 0.2.3 keeps transfer history focused on orders that are still open,
+failed or have an uncertain result. It remains an **early-alpha release for
+evaluation and development**.
 
-## Account synchronization
+## Transfer history
 
-- List each account with its display name, IBAN or account number and retrieval
-  status, including VR Bank Nord chip-card connections. The dialog shows completed,
-  waiting and unavailable accounts, as well as results with notices.
-- Keep individual accounts visible during shared card-account requests. Existing
-  batch requests and approval handling are preserved.
-- Update background balances, transactions, totals and synchronization timestamps
-  as account results are applied, without waiting for the entire synchronization
-  dialog to close.
-- Discard queued account updates after a vault lock or session change. Clear the
-  progress list when a job finishes or switches to another bank connection.
-- Support the progress labels in German, English, French and Spanish, with a
-  scrollable account list in both light and dark themes.
+- Hide successfully transmitted orders, including their earlier saved and failed
+  history entries. A successful bank status query also removes the resolved order
+  from the visible history.
+- Keep saved drafts, failed, cancelled, interrupted and unresolved transfers
+  visible. Successfully saving a draft does not count as sending it to the bank.
+- Apply the same visibility rules after reopening a vault and when searching,
+  sorting or filtering. Previously imported accepted transfers are hidden too.
+- Close an open history detail when its order is confirmed as sent. Completed
+  immediate-transfer progress entries are hidden along with accepted orders.
+- Preserve the encrypted order and activity records. Other activities remain
+  visible, and the change does not submit or retry payments.
 
 ## Downloads and upgrading
 
-The URL parser is updated to `url` 2.5.9, which fixes a stack overflow when
-resolving the origin of deeply nested `blob:` URLs
-([RUSTSEC-2026-0592](https://rustsec.org/advisories/RUSTSEC-2026-0592)).
-The dependency audit is checked before publication.
-
 Existing encrypted vaults remain compatible; this update adds no vault migration.
-The instant-payment and scheduled-transfer behavior from 0.2.1 is retained.
+Account synchronization, instant-payment and scheduled-transfer behavior are retained.
 
-- **macOS:** open `BankingCraft-0.2.2-macos-aarch64.dmg` on an Apple Silicon Mac and
+- **macOS:** open `BankingCraft-0.2.3-macos-aarch64.dmg` on an Apple Silicon Mac and
   drag BankingCraft to Applications. The app and DMG are Developer ID signed and
   Apple notarized, with stapled tickets. The authorized signer remains
   **Sven Carstensen (Y322FFQ9N6)**; AppCreation GmbH remains the publisher.
@@ -44,20 +38,22 @@ The instant-payment and scheduled-transfer behavior from 0.2.1 is retained.
 
 ## Validation
 
-Local preparation passed 204 workspace tests (8 explicitly ignored tests), Clippy
-with warnings treated as errors and a Debug build. Focused regressions cover account
-progress and background updates for full and scoped retrievals, shared card-account
-requests and invalidation after locking or changing sessions. The dialog layout was
-checked in light and dark themes. Tests use synthetic accounts; no live bank retrieval
-or payment was performed for this change.
+Local preparation passed 205 workspace tests (8 explicitly ignored tests), Clippy
+with warnings treated as errors, a Debug build and 25 release-tooling tests. The dependency audit
+passed with the existing unmaintained-package warnings.
+
+Regression coverage checks mixed transfer results, encrypted vault reopening,
+acceptance discovered by status queries, earlier snapshots of accepted orders,
+legacy history and closing the detail dialog after acceptance. Tests use synthetic
+data; no live bank retrieval or payment was performed for this change.
 
 Publication requires successful GitHub-hosted Linux, Windows and macOS builds,
 license checks, workspace tests, Clippy, native offline validation and packaged
 startup checks. The macOS packages additionally require signature verification,
 notarization, stapled tickets and Gatekeeper acceptance.
 
-See [installation](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.2/docs/releases.md),
-[testing](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.2/docs/testing.md),
-[earlier releases](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.2/docs/release-history.md)
+See [installation](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.3/docs/releases.md),
+[testing](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.3/docs/testing.md),
+[earlier releases](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.3/docs/release-history.md)
 and the existing
-[alpha limitations](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.2/README.md#development-status-and-known-limitations).
+[alpha limitations](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.3/README.md#development-status-and-known-limitations).

@@ -1,5 +1,28 @@
 # Testing
 
+## Version 0.2.3 release preparation — December 2, 2026
+
+The versioned 0.2.3 workspace passed **205 tests** (8 explicitly ignored tests),
+Clippy with warnings treated as errors, a Debug build and **25 release-tooling tests**.
+The RustSec audit passed with no vulnerability, unsoundness or yanked-crate failures;
+the four previously documented unmaintained-package warnings remain visible.
+
+History regressions cover saved drafts, failed/cancelled/interrupted submissions,
+uncertain results, successful transmission, later status confirmation and imported
+legacy entries. Accepted orders and their earlier snapshots remain hidden after
+reopening the encrypted vault, while the stored records remain intact. Searching,
+sorting and filtering cannot expose them, and a selected detail closes after
+acceptance. Other activities remain visible.
+
+The full suite also exposed two category UI tests tied to November 2026. Their
+synthetic booking dates now follow the current analysis month, preserving the
+existing assertions after a calendar change. This adjusts test data only.
+
+Version metadata and the license bundle for 488 external packages are consistent.
+The release uses the existing hosted Linux x64, Windows x64 and macOS ARM64
+pipeline, including native offline validation, packaged startup checks and Apple
+signing/notarization. No live bank retrieval or payment was performed locally.
+
 ## Version 0.2.2 release preparation — November 30, 2026
 
 The versioned 0.2.2 workspace passed **204 tests** (8 explicitly ignored tests),
