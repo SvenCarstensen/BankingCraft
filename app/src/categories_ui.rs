@@ -74,7 +74,9 @@ mod tests {
             let path = std::env::temp_dir().join(format!("bankingcraft-categories-{:016x}", rand::random::<u64>()));
             let mut vault = Vault::default();
             let account = vault.merge_accounts(1, vec![banking::Account { account_number: "123".into(), ..Default::default() }])[0];
-            vault.merge_transactions(account, vec![crate::business_tests::tx(-100, "2026-11-01"), crate::business_tests::tx(-200, "2026-11-02")]);
+            // The analysis view defaults to the current month.
+            let month = chrono::Local::now().format("%Y-%m").to_string();
+            vault.merge_transactions(account, vec![crate::business_tests::tx(-100, &format!("{month}-01")), crate::business_tests::tx(-200, &format!("{month}-02"))]);
             let c = Ctx { vault: Arc::new(Mutex::new(vault)),
                 file: Arc::new(Mutex::new(Some(VaultFile::create(path.clone(), "test").unwrap()))),
                 bridge: Bridge::new(app.as_weak()), running: Arc::new(AtomicBool::new(false)) };
