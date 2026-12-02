@@ -195,8 +195,49 @@ pub fn opened(v: &mut Vault) {
     v.history.add("Tresor geöffnet", Status::Success, None);
 }
 pub fn refresh(app: &AppWindow, v: &Vault) {
-    app.global::<AppState>()
-        .set_history_entries(ModelRc::new(v.history.entries.clone()));
+    // Hide every snapshot of an accepted order, including its earlier saved or
+    // failed attempts. History also retains acceptance after an order is removed.
+    // Successfully saving a draft is not a successful bank submission.
+    let sent: std::collections::HashSet<_> = v
+        .payment_orders
+        .iter()
+        .filter(|o| o.status == crate::payments::OrderStatus::Sent)
+        .map(|o| o.id)
+        .chain(v.history.entries.iter().filter_map(|e| {
+            e.transfer.as_ref().and_then(|t| {
+                (e.status == Status::Success && e.action != "Überweisung gespeichert")
+                    .then_some(t.order_id)
+            })
+        }))
+        .collect();
+    let entries: Vec<_> = v
+        .history
+        .entries
+        .iter()
+        .filter(|e| {
+            // Immediate sends also have a job-level entry without order details.
+            let completed_send = e.status == Status::Success
+                && matches!(
+                    e.action.as_str(),
+                    "Überweisung wird übermittelt …"
+                        | "Überweisung wird übermittelt ..."
+                        | "Überweisung wird übermittelt"
+                );
+            e.transfer
+                .as_ref()
+                .is_none_or(|t| !sent.contains(&t.order_id))
+                && !completed_send
+        })
+        .cloned()
+        .collect();
+    let st = app.global::<AppState>();
+    if st
+        .get_history_selected()
+        .is_some_and(|id| !entries.iter().any(|e| e.id == id))
+    {
+        st.set_history_selected(None);
+    }
+    st.set_history_entries(ModelRc::new(entries));
 }
 
 /// Record metadata for non-banking UI actions. A recording failure is visible;

@@ -104,6 +104,13 @@ fn legacy_vault_recovery_and_import_are_explicit_and_idempotent() {
         .add("Konten synchronisieren", Status::Running, None);
     opened(&mut v);
     assert_eq!(v.history.entries.iter().filter(|e| e.legacy).count(), 1);
+    let app = AppWindow::new().unwrap();
+    refresh(&app, &v);
+    assert!(app
+        .global::<AppState>()
+        .get_history_entries()
+        .iter()
+        .all(|e| !e.legacy));
     assert_eq!(
         v.history
             .entries
@@ -151,6 +158,128 @@ fn filters_and_sorting_use_time_type_and_stable_ties() {
         assert!(rows("missing", 0, 0).is_empty());
     });
 }
+#[test]
+fn history_hides_accepted_orders_and_their_earlier_snapshots_after_reload() {
+    use crate::payments::OrderStatus;
+    use egui_kittest::kittest::Queryable;
+
+    i18n::with_language(i18n::Language::German, || {
+        let f = Fixture::new();
+        let st = f.app.global::<AppState>();
+        let queued = f
+            .ctx
+            .edit_vault_logged("Überweisung gespeichert", |v| {
+                v.queue_transfer(
+                    f.account,
+                    crate::business_tests::standing().transfer,
+                    false,
+                    false,
+                )
+            })
+            .unwrap();
+        let saved = f
+            .ctx
+            .vault
+            .lock()
+            .unwrap()
+            .history
+            .entries
+            .last()
+            .unwrap()
+            .id;
+        let mut visible = vec![saved];
+        for status in [
+            Status::Running,
+            Status::Error,
+            Status::Cancelled,
+            Status::Interrupted,
+            Status::NeedsReview,
+        ] {
+            visible.push(f.transfer(status));
+        }
+        let accepted = f.transfer(Status::Success);
+        {
+            let mut v = f.ctx.vault.lock().unwrap();
+            let transfer = v
+                .history
+                .entries
+                .iter()
+                .find(|e| e.id == accepted)
+                .unwrap()
+                .transfer
+                .clone()
+                .unwrap();
+            v.history.add(
+                "Überweisung gespeichert",
+                Status::Success,
+                Some(transfer.clone()),
+            );
+            v.history.add(
+                "Überweisung eingereicht",
+                Status::NeedsReview,
+                Some(transfer.clone()),
+            );
+            // Acceptance remains known even if the local order was later removed.
+            v.delete_payment_order(transfer.order_id).unwrap();
+        }
+        let confirmed_later = f.transfer(Status::NeedsReview);
+        let (completed_job, failed_job) = {
+            let mut v = f.ctx.vault.lock().unwrap();
+            // A successful status query can resolve an earlier uncertain submission.
+            v.payment_orders.last_mut().unwrap().status = OrderStatus::Sent;
+            (
+                v.history
+                    .add("Überweisung wird übermittelt …", Status::Success, None),
+                v.history
+                    .add("Überweisung wird übermittelt …", Status::Error, None),
+            )
+        };
+        f.ctx.save().unwrap();
+        let mut v = f.reload();
+        opened(&mut v);
+        let recorded = v.history.entries.clone();
+        refresh(&f.app, &v);
+        let rows = st.get_history_entries();
+        assert_eq!(
+            rows.iter()
+                .filter(|e| e.transfer.is_some())
+                .map(|e| e.id)
+                .collect::<Vec<_>>(),
+            visible
+        );
+        assert!(rows.iter().any(|e| e.action == "Tresor geöffnet"));
+        assert!(rows.iter().any(|e| e.id == failed_job));
+        assert!(!rows.iter().any(|e| e.id == completed_job));
+        for filter in 0..=4 {
+            for sort in 0..=3 {
+                assert!(select(rows.as_slice().iter(), "Überweisung", filter, sort)
+                    .iter()
+                    .all(|e| e.id != accepted && e.id != confirmed_later));
+            }
+        }
+        assert_eq!(
+            v.history.entries, recorded,
+            "filtering never deletes persisted events"
+        );
+
+        // An open detail dialog disappears as soon as its order is accepted.
+        st.set_page(11);
+        st.set_history_selected(Some(saved));
+        let mut h = crate::ui::testing::harness(&f.app, 1100., 860.);
+        h.get_by_label("Überweisung wiederholen");
+        v.payment_orders
+            .iter_mut()
+            .find(|o| o.id == queued)
+            .unwrap()
+            .status = OrderStatus::Sent;
+        refresh(&f.app, &v);
+        h.run_steps(3);
+        assert_eq!(st.get_history_selected(), None);
+        assert!(h.query_by_label("Überweisung wiederholen").is_none());
+        assert!(!st.get_history_entries().iter().any(|e| e.id == saved));
+    });
+}
+
 #[test]
 fn encrypted_events_persist_and_failed_mutations_are_not_reported_as_successful() {
     let f = Fixture::new();
@@ -281,7 +410,7 @@ fn history_ui_exposes_sort_filter_details_and_repeat_without_sending() {
     use egui_kittest::kittest::Queryable;
     i18n::with_language(i18n::Language::German, || {
         let f = Fixture::new();
-        let id = f.transfer(Status::Success);
+        let id = f.transfer(Status::Cancelled);
         let st = f.app.global::<AppState>();
         st.set_page(11);
         st.set_theme_mode(2);
@@ -439,7 +568,7 @@ fn long_history_text_wraps_in_full_and_rows_remain_separate_and_clickable() {
     use egui_kittest::kittest::Queryable;
     i18n::with_language(i18n::Language::German, || {
         let f = Fixture::new();
-        let id = f.transfer(Status::Success);
+        let id = f.transfer(Status::Error);
         let entry = {
             let mut v = f.ctx.vault.lock().unwrap();
             let e = v.history.entries.iter_mut().find(|e| e.id == id).unwrap();
