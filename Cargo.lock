@@ -456,7 +456,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "bankingcraft"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "aes-gcm",
  "arboard",
@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "bankingcraft-aqbanking"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "bankingcraft-models",
  "chrono",
@@ -507,7 +507,7 @@ dependencies = [
 
 [[package]]
 name = "bankingcraft-i18n"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "bankingcraft-i18n-macros",
  "serde_json",
@@ -515,7 +515,7 @@ dependencies = [
 
 [[package]]
 name = "bankingcraft-i18n-macros"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -525,7 +525,7 @@ dependencies = [
 
 [[package]]
 name = "bankingcraft-models"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "bankingcraft-i18n",
  "chrono",
@@ -2992,9 +2992,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "piper"

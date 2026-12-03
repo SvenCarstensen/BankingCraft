@@ -161,16 +161,32 @@ impl Ctx {
                     (Err(e), Ok(())) => (e,true),
                     (Err(e), Err(save)) => (i18n::tr_format!("{e}\n\nLokales Speichern fehlgeschlagen: {save}"),true),
                 };
-                if st.get_tan_kind()==4 {
-                    st.set_tan_kind(if error {6} else {5});
-                    st.set_tan_title(if error {"Ergebnis der Freigabeprüfung"} else {"Bankanfrage abgeschlossen"}.into());
-                    st.set_tan_text(message); st.set_tan_status(Default::default());
-                    st.set_show_tan(true);
-                } else { crate::toast(&app,&message,error); }
+                show_job_result(&app, &message, error);
             });
             if queued.is_err() { ctx.running.store(false, Ordering::Release); }
         });
     }
+}
+
+fn show_job_result(app: &crate::AppWindow, message: &str, error: bool) {
+    let st = app.global::<AppState>();
+    if st.get_tan_kind()==4 {
+        st.set_tan_status(Default::default());
+        if error {
+            st.set_tan_kind(6);
+            st.set_tan_title("Ergebnis der Freigabeprüfung".into());
+            st.set_tan_text(message.into());
+            st.set_show_tan(true);
+            return;
+        }
+        // A confirmed and durably saved success finishes the waiting dialog.
+        // Pending/uncertain bank results and save failures still require review.
+        st.set_show_tan(false);
+        st.set_tan_kind(0);
+        st.set_tan_title(Default::default());
+        st.set_tan_text(Default::default());
+    }
+    crate::toast(app, message, error);
 }
 
 /// Persist native state and translate errors for the current UI session.

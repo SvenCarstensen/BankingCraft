@@ -16,10 +16,20 @@ pub fn strip_html(s: &str) -> String {
     for c in s.chars() {
         match c {
             '<' => in_tag = true,
-            '>' => in_tag = false,
+            '>' if in_tag => in_tag = false,
             _ if !in_tag => out.push(c),
             _ => {}
         }
     }
     out.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn bank_error_comparisons_survive_html_removal() {
+        assert_eq!(super::strip_html("Zu viele Zeichen in Zeile 1 des Verwendungszwecks (39>35)"),
+                   "Zu viele Zeichen in Zeile 1 des Verwendungszwecks (39>35)");
+        assert_eq!(super::strip_html("<b>Hinweis</b><br>39&gt;35"),"Hinweis\n39>35");
+    }
 }

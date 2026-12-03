@@ -130,6 +130,19 @@ mod tests {
     }
     #[test]
     #[cfg(unix)]
+    fn confirmed_execution_finishes_without_any_status_query() {
+        use std::sync::{Arc,Mutex};
+        let ui=NoBank;let log=Arc::new(Mutex::new(Vec::new()));let saved=std::cell::RefCell::new(None);
+        let (account,t)=payment();let mut client=local_client(Medium::PinTan,&ui).unwrap();
+        client.state.aqbanking.as_mut().unwrap().accounts=vec![(42,account.clone())];
+        let (w,h)=worker(&ui,"executed",0,log.clone());client.test_workers=Some([w].into());
+        client.observe_instant(|p| {*saved.borrow_mut()=Some(p.clone());Ok(())});
+        assert!(client.transfer(&account,&t).is_ok());h.join().unwrap();
+        assert_eq!(*log.lock().unwrap(),[("transfer".into(),"".into())]);
+        assert_eq!(saved.borrow().as_ref().unwrap().outcome,InstantOutcome::Executed);
+    }
+    #[test]
+    #[cfg(unix)]
     fn payment_is_sent_once_and_outcomes_are_persisted_before_status_queries() {
         use std::sync::{Arc,Mutex};
         let ui=NoBank;let log=Arc::new(Mutex::new(Vec::new()));let stored=Arc::new(Mutex::new(Vec::new()));

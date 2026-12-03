@@ -59,17 +59,17 @@ filename and key derivation remain compatible.
 
 ## Downloads
 
-Get the [0.2.3 alpha release](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.2.3)
-for Linux x64, Windows x64 or Apple Silicon Macs. Version 0.2.3 hides successfully
-transmitted orders from transfer history while keeping open, failed and unresolved
-orders visible. Earlier entries for accepted orders are hidden without deleting
-the encrypted records. Account synchronization and payment behavior are retained.
+Get the [0.2.4 alpha release](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.2.4)
+for Linux x64, Windows x64 or Apple Silicon Macs. Version 0.2.4 accepts SEPA
+payment references up to 140 characters without artificial line breaks and
+closes the approval dialog after confirmed success. Errors and uncertain
+outcomes remain visible, and confirmed instant payments need no further status query.
 The existing [0.1.0 Intel download](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.1.0)
 remains available unchanged. The macOS app and DMG are Developer ID signed and Apple notarized.
 The signing identity is **Sven Carstensen (Y322FFQ9N6)**, the authorized Apple account;
 AppCreation GmbH remains the app's publisher. Windows packages are not Authenticode signed.
 
-See the [0.2.3 release notes](docs/release-notes.md) and
+See the [0.2.4 release notes](docs/release-notes.md) and
 [installation instructions](docs/releases.md) for package choices, signature verification
 and platform requirements. Existing vaults remain compatible; the alpha limitations above
 still apply. Earlier `v0.0.10` downloads do not contain these backend and signing updates.
@@ -215,6 +215,11 @@ A working graphics driver with OpenGL support is required to run the native app.
 No bank credentials, card reader or FinTS product ID are needed to compile or use demo data.
 Banking operations require the native runtime beside the executable, including in release
 builds. Build it with `scripts/build-native.py` and package it with `scripts/package-native.py`.
+For a complete local debug build, use `python3 scripts/build-native.py --debug --work /absolute/path/without/spaces`
+followed by `cargo build --locked -p bankingcraft`, and package the native runtime alongside
+the debug executable. Replacing only the Rust executable leaves the installed banking backend unchanged.
+The vault-opening screen shows the application version; reproducible builds
+can set `SOURCE_DATE_EPOCH` to the desired Unix timestamp.
 Full platform prerequisites and the MSYS2 Windows steps are in [native banking](docs/native-banking.md).
 
 ### macOS
@@ -601,13 +606,13 @@ native worker. Sharing libraries with GnuCash does not establish
 identical security: BankingCraft's UI, IPC, encrypted persistence, packaging and
 payment authorization are separate code requiring review.
 
-Local verification for 0.2.3 on December 2, 2026 passed **205 workspace tests** (8 ignored),
-Clippy with warnings as errors, a Debug build and 25 release-tooling tests. New coverage checks
-transfer-history visibility after acceptance, uncertain results, encrypted vault reopening
-and closing resolved details. Category UI test dates now follow the current analysis
-month. Tests use synthetic accounts; no live bank retrieval or payment was performed
-for this change. The existing native offline and payment regressions remain part of
-the release pipeline.
+Local verification for 0.2.4 on December 3, 2026 passed **207 workspace tests** (8 ignored),
+Clippy with warnings as errors, a Debug build and native offline regressions with
+ASan/UBSan. New coverage checks SEPA purpose limits, unchanged 140-character XML
+references in nine payment/format combinations, automatic approval-dialog closure,
+retained errors and cancellation, and no status query after confirmed execution.
+Tests use synthetic accounts; no live bank retrieval or payment was performed
+for this change. Hosted release builds repeat the platform and packaging checks.
 Earlier live
 Postbank PIN/TAN checks retrieved account data, balances and
 transactions, including credit-card transactions; the updated synchronization display was

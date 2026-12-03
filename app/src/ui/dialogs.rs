@@ -108,6 +108,8 @@ else{
 "BankingCraft entsperren"}
 ),22.,true,t.text);
 
+            text(ui, concat!("BankingCraft ", env!("CARGO_PKG_VERSION")), 11., false, t.text_muted);
+
             if d.recent_vaults.row_count()>1{
 text(ui,tr("Zuletzt geöffnete Tresore"),12.,false,t.text_muted);
 if combo(ui,t,"vault-selection",&d.recent_vaults,&mut d.selected_vault){

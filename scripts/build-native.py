@@ -50,6 +50,34 @@ def patch_source(name, source):
         spec=importlib.util.spec_from_file_location("patch_instant", ROOT/"scripts/patch-instant.py")
         instant=importlib.util.module_from_spec(spec); spec.loader.exec_module(instant)
         instant.patch(source, replace_once)
+        # SEPA exports one Max140Text Ustrd. The legacy four-by-35 DTA
+        # defaults reject valid single-line references and invite lossy wrapping.
+        path=source/"src/libs/plugins/backends/aqhbci/ajobs/jobtransferbase.c"
+        content=path.read_text()
+        old="AB_TransactionLimits_SetMaxLenPurpose(lim, 35);"
+        new="AB_TransactionLimits_SetMaxLenPurpose(lim, 140);"
+        if old in content:
+            if content.count(old)!=3 or content.count("AB_TransactionLimits_SetMaxLinesPurpose(lim, 4);")!=3:
+                raise RuntimeError("Unexpected SEPA purpose limits; review the patch")
+            content=content.replace(old,new).replace("AB_TransactionLimits_SetMaxLinesPurpose(lim, 4);",
+                                                    "AB_TransactionLimits_SetMaxLinesPurpose(lim, 1);")
+            path.write_text(content)
+        replace_once(source/"src/libs/aqbanking/banking_transaction.c",
+                     '  purpose=AB_Transaction_GetPurpose(t);\n  if (purpose && *purpose) {',
+                     '''  purpose=AB_Transaction_GetPurpose(t);
+  /* BankingCraft: one SEPA Max140Text, counted before the lossy DTA
+   * conversion/whitespace condensation. Exported line breaks count as spaces.
+   * Keep all other (including stricter bank-specific) limits unchanged. */
+  if (maxn==1 && maxs==140) {
+    int length=purpose?GWEN_Text_CountUtf8Chars(purpose, 0):0;
+    if (length<0 || length>140) {
+      GWEN_Gui_ProgressLog(0, GWEN_LoggerLevel_Error,
+                          "Der Verwendungszweck ist länger als 140 Zeichen.");
+      return GWEN_ERROR_INVALID;
+    }
+    return 0;
+  }
+  if (purpose && *purpose) {''')
         # Linux LeakSanitizer exposes ownership bugs in pinned 6.9.2.
         # Free temporary objects at their owners; keep leak detection enabled.
         replace_once(source / "src/libs/plugins/backends/aqhbci/admjobs/vop_result.c",
@@ -370,6 +398,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--work", type=Path, default=Path.home() / ".cache/bankingcraft/native")
     parser.add_argument("--jobs", type=int, default=min(os.cpu_count() or 2, 8))
+    parser.add_argument("--debug", action="store_true", help="Build libraries and worker without optimization and with debug symbols")
     args = parser.parse_args()
     work = args.work.resolve()
     if any(c.isspace() for c in str(work)):
@@ -377,6 +406,10 @@ def main():
     prefix = work / "install"
     prefix.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
+    if args.debug:
+        # Append so an inherited optimization level cannot override this mode.
+        for variable in ("CFLAGS", "CXXFLAGS"):
+            env[variable] = env.get(variable, "") + " -O0 -g3"
     env["PKG_CONFIG_PATH"] = str(prefix / "lib/pkgconfig") + os.pathsep + env.get("PKG_CONFIG_PATH", "")
     env["PATH"] = str(prefix / "bin") + os.pathsep + env["PATH"]
     env["LDFLAGS"] = "-L" + (prefix / "lib").as_posix() + " " + env.get("LDFLAGS", "")
@@ -423,7 +456,7 @@ def main():
                 tar.extractall(work, filter="data")
         patch_source(package["name"], source)
         stamp = source / ".bankingcraft-built-v2"
-        recipe = hashlib.sha256(Path(__file__).read_bytes() + (ROOT / "native/dependencies.json").read_bytes() +
+        recipe = hashlib.sha256(str(args.debug).encode() + Path(__file__).read_bytes() + (ROOT / "native/dependencies.json").read_bytes() +
             (ROOT / "scripts/patch-instant.py").read_bytes() +
             b"".join(p.read_bytes() for p in sorted((ROOT / "native/aqbanking/instant").glob("*")))).hexdigest()
         if not stamp.exists() or stamp.read_text().strip() != recipe:
@@ -471,7 +504,8 @@ def main():
         # pkg-config supplies -L for linking, not a runtime search path.
         libs += ["-Wl,-rpath,$ORIGIN/../lib"]
     executable = prefix / "bin" / ("bankingcraft-aqbanking.exe" if os.name == "nt" or "MINGW" in env.get("MSYSTEM", "") else "bankingcraft-aqbanking")
-    subprocess.run([env.get("CC", "cc"), "-std=c11", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", "-Wno-unused-parameter"]
+    optimization = ["-O0", "-g3"] if args.debug else ["-O2"]
+    subprocess.run([env.get("CC", "cc"), "-std=c11"] + optimization + ["-Wall", "-Wextra", "-Wno-unused-function", "-Wno-unused-parameter"]
                    + cflags + ["-I" + str(work / "aqbanking-6.9.2/src/libs"), "-I" + str(work / "aqbanking-6.9.2/src/libs/plugins/backends"),
                                "-I" + str(work / "aqbanking-6.9.2/src/libs/plugins/backends/aqhbci"), str(ROOT / "native/aqbanking/main.c")] + libs + ["-o", str(executable)], env=env, check=True)
     (ROOT / ".native").mkdir(exist_ok=True)

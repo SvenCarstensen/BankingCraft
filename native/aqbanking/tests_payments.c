@@ -29,6 +29,7 @@ int connect(int fd,const struct sockaddr *address,socklen_t length) {
   (void)fd;(void)address;(void)length; abort();
 }
 static int dispatch_calls,dispatch_expected,dispatch_result;
+static const char *long_purpose="Überweisung Rechnung 2026-1234567890123"; /* 39 characters */
 int payment_test_send(AB_BANKING *bank,AB_TRANSACTION_LIST2 *commands,AB_IMEXPORTER_CONTEXT *ctx) {
   (void)bank;(void)ctx;
   AB_TRANSACTION_LIST2_ITERATOR *it=AB_Transaction_List2_First(commands);assert(it);
@@ -40,6 +41,7 @@ int payment_test_send(AB_BANKING *bank,AB_TRANSACTION_LIST2 *commands,AB_IMEXPOR
     assert(!*str(AB_Transaction_GetRemoteIban(t)));
   } else {
     assert(AB_Transaction_GetValue(t));assert(!strcmp(str(AB_Transaction_GetEndToEndReference(t)),"IPC-E2E"));
+    assert(!strcmp(str(AB_Transaction_GetPurpose(t)),long_purpose));
     assert((AB_Transaction_GetDate(t)!=NULL)==(dispatch_expected==AB_Transaction_CommandSepaCreateDatedTransfer));
     assert((AB_Transaction_GetSubType(t)==AB_Transaction_SubTypeEuASAP)==(dispatch_expected==AB_Transaction_CommandSepaInstantTransfer));
   }
@@ -55,7 +57,7 @@ static void adapter_dispatch(AB_BANKING *bank,uint32_t account) {
   for(unsigned i=0;i<4;i++) {
     bc_free(&request);request=event("transfer");bc_number(&request,"account",account);
     bc_string(&request,"name","Synthetic Recipient");bc_string(&request,"iban","DE02120300000000202051");
-    bc_string(&request,"bic","BYLADEM1001");bc_string(&request,"amount","1.23");bc_string(&request,"purpose","Offline only");
+    bc_string(&request,"bic","BYLADEM1001");bc_string(&request,"amount","1.23");bc_string(&request,"purpose",long_purpose);
     bc_string(&request,"end_to_end","IPC-E2E");bc_string(&request,"instant",i==1?"1":"0");bc_string(&request,"reference","SYNTHETIC-REF");
     if(i==2) {GWEN_DATE *date=GWEN_Date_CurrentDate();GWEN_Date_AddDays(date,5);GWEN_BUFFER *b=GWEN_Buffer_new(NULL,32,0,1);
       GWEN_Date_toStringWithTemplate(date,"YYYYMMDD",b);bc_string(&request,"date",GWEN_Buffer_GetStart(b));GWEN_Buffer_free(b);GWEN_Date_free(date);}
@@ -126,6 +128,30 @@ static AB_TRANSACTION *transfer(int cmd,int days) {
 }
 static AH_JOB *job(AB_PROVIDER *provider,AB_USER *user,AB_ACCOUNT *account,int cmd) {
   AH_JOB *j=NULL; assert(AH_Provider_CreateHbciJob(provider,user,account,cmd,&j)==0); assert(j); return j;
+}
+static void purpose_boundaries(AB_PROVIDER *provider,AB_USER *user,AB_ACCOUNT *account) {
+  const int commands[]={AB_Transaction_CommandSepaTransfer,AB_Transaction_CommandSepaInstantTransfer,
+    AB_Transaction_CommandSepaCreateDatedTransfer};
+  const char *units[]={"A","ü"," ","?","\n"};
+  for(unsigned c=0;c<3;c++) {
+    AH_JOB *j=job(provider,user,account,commands[c]); AB_TRANSACTION_LIMITS *limits=NULL;
+    assert(AH_Job_GetLimits(j,&limits)==0 && limits);
+    assert(AB_TransactionLimits_GetMaxLenPurpose(limits)==140);
+    assert(AB_TransactionLimits_GetMaxLinesPurpose(limits)==1);
+    for(unsigned u=0;u<5;u++) for(int length=0;length<=141;length++) {
+      char purpose[600]={0};for(int n=0;n<length;n++) strcat(purpose,units[u]);
+      AB_TRANSACTION *t=transfer(commands[c],c==2?5:-1);AB_Transaction_SetPurpose(t,purpose);
+      assert((AB_Banking_CheckTransactionAgainstLimits_Purpose(t,limits)==0)==(length<=140));
+      assert(!strcmp(str(AB_Transaction_GetPurpose(t)),purpose));
+      AB_Transaction_free(t);
+    }
+    AB_TransactionLimits_free(limits);AH_Job_free(j);
+  }
+  // Genuine smaller/legacy limits remain enforced.
+  AB_TRANSACTION_LIMITS *limits=AB_TransactionLimits_new();AB_TransactionLimits_SetMaxLenPurpose(limits,35);
+  AB_TransactionLimits_SetMaxLinesPurpose(limits,4);AB_TRANSACTION *t=transfer(commands[0],-1);
+  AB_Transaction_SetPurpose(t,long_purpose);assert(AB_Banking_CheckTransactionAgainstLimits_Purpose(t,limits)<0);
+  AB_Transaction_free(t);AB_TransactionLimits_free(limits);
 }
 static void assert_wire(AH_JOB *j,GWEN_MSGENGINE *engine,const char *code,int version) {
   GWEN_DB_NODE *args=AH_Job_GetArguments(j);
@@ -257,7 +283,10 @@ int main(int argc,char **argv) {
     for(unsigned i=0;i<3;i++) {
       AH_JOB *j=job(provider,user,account,commands[i]);assert(!strcmp(AH_Job_GetCode(j),codes[i]));
       assert(AH_Job_GetFlags(j)&AH_JOB_FLAGS_NEEDTAN);
-      AB_TRANSACTION *t=transfer(commands[i],i==1?5:-1);assert(AH_Job_HandleCommand(j,t)==0);assert(AH_Job_Prepare(j)==0);
+      AB_TRANSACTION *t=transfer(commands[i],i==1?5:-1);
+      char purpose[300]="";for(int n=0;n<70;n++) strcat(purpose,"üA");
+      AB_Transaction_SetPurpose(t,purpose);
+      assert(AH_Job_HandleCommand(j,t)==0);assert(AH_Job_Prepare(j)==0);
       GWEN_DB_NODE *args=AH_Job_GetArguments(j);unsigned size=0;const char *xml=GWEN_DB_GetBinValue(args,"transfer",0,NULL,0,&size);assert(xml && size);
       char *copy=malloc(size+1);memcpy(copy,xml,size);copy[size]=0;
       assert((strstr(copy,">INST<")!=NULL)==(i==0));assert(strstr(copy,"OFFLINE-ONLY-123"));
@@ -268,6 +297,7 @@ int main(int argc,char **argv) {
     }
   }
   configure(user,account,engine,2,formats[0],"",1);results(provider,user,account,engine);boundaries(provider,user,account,engine);
+  purpose_boundaries(provider,user,account);
   const char *omit[]={"HKIPZ","HKIPS","HIIPZS","HIIPSS","VOP","HIPINS","HIVPAS"};
   for(unsigned i=0;i<sizeof(omit)/sizeof(*omit);i++) {configure(user,account,engine,2,formats[0],omit[i],1);AH_JOB *j=NULL;assert(AH_Provider_CreateHbciJob(provider,user,account,AB_Transaction_CommandSepaInstantTransfer,&j)<0 && !j);}
   configure(user,account,engine,2,formats[0],"HKCSE",1);

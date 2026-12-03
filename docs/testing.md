@@ -1,5 +1,28 @@
 # Testing
 
+## Version 0.2.4 release preparation — December 3, 2026
+
+The 0.2.4 change passed **207 workspace tests** (8 explicitly ignored tests),
+Clippy with warnings treated as errors, a Debug build, **25 release-tooling tests** and native offline tests
+with ASan/UBSan. The packaged native runtime also passed the payment protocol
+regressions and exact 140-character XML checks in all nine payment/format combinations.
+
+Purpose validation covers 0–141 characters, umlauts, spaces, punctuation and line
+breaks, preserves stricter limits, and accepts a 39-character reference through
+the worker adapter. UI tests retain the waiting dialog until a result arrives,
+close it on success and preserve rejection/cancellation results. IPC tests prove
+confirmed instant execution produces one payment request and no status query.
+The comparison operator in the original `39>35` error remains readable.
+
+Release preparation found that `pin-project-lite` 0.2.17 had been withdrawn from
+crates.io. The lockfile uses 0.2.19; no other external dependency was updated.
+The RustSec audit retains its policy of denying unsound or yanked dependencies.
+
+The release uses the existing hosted Linux x64, Windows x64 and macOS ARM64
+pipeline, including license checks, native offline validation, packaged startup
+checks and Apple signing/notarization. Tests use synthetic data and do not send
+real payments. The installed local development app remains a Debug build.
+
 ## Version 0.2.3 release preparation — December 2, 2026
 
 The versioned 0.2.3 workspace passed **205 tests** (8 explicitly ignored tests),

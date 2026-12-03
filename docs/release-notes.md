@@ -1,29 +1,39 @@
-# BankingCraft 0.2.3
+# BankingCraft 0.2.4
 
-Version 0.2.3 keeps transfer history focused on orders that are still open,
-failed or have an uncertain result. It remains an **early-alpha release for
-evaluation and development**.
+Version 0.2.4 fixes long SEPA payment references and closes the approval dialog
+automatically after a successful operation. It remains an **early-alpha release
+for evaluation and development**.
 
-## Transfer history
+## Payment references
 
-- Hide successfully transmitted orders, including their earlier saved and failed
-  history entries. A successful bank status query also removes the resolved order
-  from the visible history.
-- Keep saved drafts, failed, cancelled, interrupted and unresolved transfers
-  visible. Successfully saving a draft does not count as sending it to the bank.
-- Apply the same visibility rules after reopening a vault and when searching,
-  sorting or filtering. Previously imported accepted transfers are hidden too.
-- Close an open history detail when its order is confirmed as sent. Completed
-  immediate-transfer progress entries are hidden along with accepted orders.
-- Preserve the encrypted order and activity records. Other activities remain
-  visible, and the change does not submit or retry payments.
+- Accept up to 140 characters in the SEPA payment reference, including a single
+  line longer than 35 characters. Standard, instant and scheduled transfers and
+  standing orders use the corrected SEPA limit.
+- Preserve long references without truncation or inserted spaces and line breaks.
+  Umlauts count as characters; spaces, punctuation and existing line breaks count
+  toward the total. Other, stricter limits remain enforced.
+- Keep comparison signs in bank error messages: `39>35` is no longer displayed
+  as the misleading `3935`.
+
+## Approval dialogs and local builds
+
+- Close the waiting dialog after confirmed success and successful local saving,
+  and show the result as a notification in the application.
+- Keep rejected, cancelled and uncertain outcomes visible. Confirmed instant
+  execution does not trigger an additional status query; pending payments retain
+  the existing bounded status-query flow and protection against resubmission.
+- Show the application version on the vault-opening screen and support complete
+  local Debug builds of both the app and its native banking runtime.
 
 ## Downloads and upgrading
 
-Existing encrypted vaults remain compatible; this update adds no vault migration.
-Account synchronization, instant-payment and scheduled-transfer behavior are retained.
+The lockfile updates `pin-project-lite` from the withdrawn 0.2.17 release to
+0.2.19 so the required dependency audit passes without suppressing the warning.
 
-- **macOS:** open `BankingCraft-0.2.3-macos-aarch64.dmg` on an Apple Silicon Mac and
+Existing encrypted vaults remain compatible; this update adds no vault migration.
+Existing bank connections and stored payment references are retained.
+
+- **macOS:** open `BankingCraft-0.2.4-macos-aarch64.dmg` on an Apple Silicon Mac and
   drag BankingCraft to Applications. The app and DMG are Developer ID signed and
   Apple notarized, with stapled tickets. The authorized signer remains
   **Sven Carstensen (Y322FFQ9N6)**; AppCreation GmbH remains the publisher.
@@ -38,22 +48,23 @@ Account synchronization, instant-payment and scheduled-transfer behavior are ret
 
 ## Validation
 
-Local preparation passed 205 workspace tests (8 explicitly ignored tests), Clippy
-with warnings treated as errors, a Debug build and 25 release-tooling tests. The dependency audit
-passed with the existing unmaintained-package warnings.
-
-Regression coverage checks mixed transfer results, encrypted vault reopening,
-acceptance discovered by status queries, earlier snapshots of accepted orders,
-legacy history and closing the detail dialog after acceptance. Tests use synthetic
-data; no live bank retrieval or payment was performed for this change.
+Local preparation passed 207 workspace tests (8 explicitly ignored tests), Clippy
+with warnings treated as errors, a Debug build, 25 release-tooling tests and the
+native offline regressions.
+Payment tests cover lengths from 0 to 141, umlauts, spaces and punctuation, a
+39-character reference through the adapter, and exact 140-character references
+in all nine standard/instant/scheduled payment XML and format combinations.
+UI and IPC tests verify automatic dialog closure on success, retained error and
+cancellation results, and no status query after confirmed execution.
+Tests use synthetic data; no live payment was performed for this change.
 
 Publication requires successful GitHub-hosted Linux, Windows and macOS builds,
 license checks, workspace tests, Clippy, native offline validation and packaged
 startup checks. The macOS packages additionally require signature verification,
 notarization, stapled tickets and Gatekeeper acceptance.
 
-See [installation](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.3/docs/releases.md),
-[testing](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.3/docs/testing.md),
-[earlier releases](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.3/docs/release-history.md)
+See [installation](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.4/docs/releases.md),
+[testing](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.4/docs/testing.md),
+[earlier releases](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.4/docs/release-history.md)
 and the existing
-[alpha limitations](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.3/README.md#development-status-and-known-limitations).
+[alpha limitations](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.4/README.md#development-status-and-known-limitations).

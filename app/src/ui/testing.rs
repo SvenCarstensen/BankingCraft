@@ -428,7 +428,7 @@ fn tan_dialog_keeps_cancel_and_submission_visible_for_all_challenges() {
 }
 
 #[test]
-fn automatic_approval_stays_open_and_shows_the_worker_result() {
+fn automatic_approval_waits_then_closes_on_success_and_keeps_errors_visible() {
     use banking::Interaction;
     use egui_kittest::kittest::Queryable;
     use std::sync::{Arc,Mutex,atomic::{AtomicBool,Ordering}};
@@ -464,10 +464,18 @@ fn automatic_approval_stays_open_and_shows_the_worker_result() {
                 assert!(std::time::Instant::now()<deadline); harness.run_steps(2); std::thread::sleep(std::time::Duration::from_millis(10));
             }
             harness.run_steps(3);
-            assert!(st.get_show_tan()); assert_eq!(st.get_tan_kind(),if outcome==0 {5} else {6});
             let expected=match outcome {0=>"Die Bank hat den Auftrag angenommen.",1=>"Synthetische Ablehnung der Bank",_=>"Statusprüfung beendet. Bitte den Bankstatus prüfen, bevor du den Auftrag erneut sendest."};
-            assert_eq!(st.get_tan_text(),expected);
-            harness.get_by_label("Schließen");
+            assert!(st.snapshot().tan_status.is_empty());
+            if outcome==0 {
+                assert!(!st.get_show_tan());assert_eq!(st.get_tan_kind(),0);
+                assert!(st.get_tan_text().is_empty());
+                assert_eq!(st.get_toast().text,expected);assert!(!st.get_toast().error);
+                assert!(harness.query_by_label("Schließen").is_none());
+            } else {
+                assert!(st.get_show_tan());assert_eq!(st.get_tan_kind(),6);
+                assert_eq!(st.get_tan_text(),expected);
+                harness.get_by_label("Schließen");
+            }
             assert!(harness.query_by_label("Statusprüfung beenden").is_none());
             assert!(harness.query_by_label("TAN senden").is_none());
             if let Some(path)=std::env::var_os("BANKINGCRAFT_APPROVAL_PREVIEW").filter(|_|outcome==0) {

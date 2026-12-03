@@ -34,5 +34,6 @@ with tempfile.TemporaryDirectory(prefix='bankingcraft-payment-tests-') as direct
             assert get('PmtInf/CdtTrfTxInf/CdtrAcct/Id/IBAN')=='DE02120300000000202051'
             assert get('PmtInf/CdtTrfTxInf/Amt/InstdAmt')=='1.23'
             assert get('PmtInf/CdtTrfTxInf/PmtId/EndToEndId')=='OFFLINE-ONLY-123'
+            assert get('PmtInf/CdtTrfTxInf/RmtInf/Ustrd')=='üA'*70, 'Purpose must retain all 140 characters without inserted spaces'
     print(result.stdout.strip())
     print('Validated 9 payment XML variants (instant, scheduled, standard; 3 bank formats).')

@@ -42,6 +42,23 @@ HKIPS fort; dieser Weg kann keinen neuen Zahlungsauftrag erzeugen. Wie bei allen
 Zahlungen verhindert der vor dem Versand gespeicherte Submitting-Marker eine
 unbeabsichtigte Wiederholung nach Absturz oder Verbindungsabbruch.
 
+Nach bestätigter Ausführung und erfolgreichem lokalem Speichern schließt der
+Freigabe-Wartedialog automatisch. Die Erfolgsmeldung erscheint als Hinweis in
+der Oberfläche; ein zusätzlicher Ergebnisdialog entfällt. Unklare Ergebnisse,
+Ablehnungen, Abbrüche und Speicherfehler bleiben zur Prüfung sichtbar.
+
+## Verwendungszweck
+
+Die eingebundene SEPA-Prüfung akzeptiert insgesamt bis zu 140 UTF-8-Zeichen
+für `RmtInf/Ustrd`. Die früheren DTA-Vorgaben von vier Zeilen à 35 Zeichen
+werden für Standard-, Echtzeit-, Terminüberweisungen und Daueraufträge durch
+dieses Gesamtlimit ersetzt. Lange Referenzen werden weder gekürzt noch durch
+künstliche Leerzeichen oder Umbrüche verändert. Leerzeichen, Satzzeichen und
+Zeilenumbrüche zählen zum Gesamtlimit; die Prüfung erfolgt vor der alten
+DTA-Konvertierung. Andere, strengere Längenvorgaben bleiben unverändert.
+Der Patch liegt in `scripts/build-native.py`; Kontolimits werden vor jedem
+Auftrag aus dem aktualisierten Backend neu aufgebaut.
+
 ## Terminüberweisung
 
 `SepaCreateDatedTransfer` war im FinTS-Provider bisher nicht implementiert.
@@ -66,6 +83,8 @@ Vorlagen wechseln bei fehlender Berechtigung nicht unbemerkt die Zahlungsart.
 
 - `python3 scripts/test-native-payments.py`: echte Provider-Factory,
   FinTS-Parser und -Serializer, Zahlungs-XML für alle drei Formate,
+  Verwendungszweckgrenzen 0–141 einschließlich Umlauten und verlustfreier
+  Übernahme von 140 Zeichen in allen neun Zahlungs-/Formatkombinationen,
   BPD/UPD/VoP-Abhängigkeiten, Versionswahl, Konvertierungsverbot,
   Datumsgrenzen und Bankrückmeldungen. Das Testprogramm bricht Netzwerkverbindungen
   über `connect` sofort ab und läuft mit ASan/UBSan. Unter Linux bleiben lokale
