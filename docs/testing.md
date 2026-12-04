@@ -1,5 +1,33 @@
 # Testing
 
+## Version 0.2.5 release preparation — December 4, 2026
+
+The versioned workspace passed **214 tests** (8 explicitly ignored tests), and
+**25 release-tooling tests** passed. The RustSec audit passed with no vulnerability,
+unsoundness or yanked-crate failures; the four existing unmaintained-package
+warnings remain visible. Clippy with warnings treated as errors, a local Debug
+build, version metadata and the license bundle for 506 external packages also
+passed.
+
+New coverage checks full last/previous calendar months, year boundaries, leap
+years, inclusive custom ranges, invalid dates and the All default on entry and
+account changes. Export tests cover the selected transaction order, CSV/XML
+content, chosen filenames and folders, replacement and temporary-file cleanup.
+The shared export directory is read back from disk across format changes;
+cancellation leaves it unchanged and missing, invalid or unavailable preferences
+use the default folder.
+
+Synthetic German and French PDFs were rendered for visual inspection. Extracted
+PDF text verified the exact transaction selection/order, both currencies,
+unknown dates, pending items, Unicode and all 220 repetitions in a long purpose.
+The transaction toolbar was checked at 1100 and 1360 pixels in all four languages.
+These checks do not replace interactive validation on every platform.
+
+The release uses the existing hosted Linux x64, Windows x64 and macOS ARM64
+pipeline, including native offline validation, packaged startup checks and Apple
+signing/notarization. Tests use synthetic data; no live bank retrieval or payment
+was performed for this change. Local development continues to use Debug builds.
+
 ## Version 0.2.4 release preparation — December 3, 2026
 
 The 0.2.4 change passed **207 workspace tests** (8 explicitly ignored tests),

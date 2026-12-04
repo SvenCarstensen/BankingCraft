@@ -199,6 +199,32 @@ fn csv_neutralizes_formula_payloads_in_every_untrusted_column_and_keeps_amount_n
 }
 
 #[test]
+fn csv_and_camt_exports_save_and_replace_at_the_selected_paths() {
+    let temp = Temp::new();
+    let folder = temp.0.join("Eigene Ablage");
+    std::fs::create_dir(&folder).unwrap();
+    let csv_path = folder.join("Meine Umsätze.csv");
+    let camt_path = folder.join("Mein Kontoauszug.xml");
+    let mut vault = Vault::default();
+    let id = vault.merge_accounts(1, vec![account("1")])[0];
+    vault.merge_transactions(id, vec![tx(-1234, "2026-11-01"), tx(500, "2026-11-02")]);
+
+    for selected in [0, 1] {
+        export::csv(&vault, &[selected], &csv_path).unwrap();
+        assert_eq!(std::fs::read_to_string(&csv_path).unwrap(), export::csv_content(&vault, &[selected]));
+        export::camt052(&vault, &[selected], &camt_path).unwrap();
+        let xml = std::fs::read_to_string(&camt_path).unwrap();
+        let parsed = roxmltree::Document::parse(&xml).unwrap();
+        assert_eq!(parsed.descendants().filter(|n| n.has_tag_name("Ntry")).count(), 1);
+        assert_eq!(parsed.descendants().find(|n| n.has_tag_name("Amt")).and_then(|n| n.text()).unwrap(),
+            format!("{:.2}", vault.transactions[selected].tx.amount.abs()));
+    }
+    assert!(export::csv(&vault, &[0], &folder).is_err());
+    assert!(export::camt052(&vault, &[0], &folder).is_err());
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 2, "failed saves must remove temporary files");
+}
+
+#[test]
 fn oversize_vault_is_rejected_before_allocating_or_decrypting() {
     let temp = Temp::new(); let path = temp.0.join("oversize.vault");
     let file = std::fs::File::create(&path).unwrap(); file.set_len(256 * 1024 * 1024 + 1).unwrap();

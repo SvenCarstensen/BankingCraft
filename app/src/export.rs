@@ -1,15 +1,75 @@
 //! Export of the currently visible transactions (CSV for spreadsheets, camt.052 for
-//! accounting software).
+//! accounting software, PDF for reading and printing).
+
+mod pdf;
+pub(crate) use pdf::{pdf, PdfSelection};
 
 use crate::categorize::categorize;
 use crate::store::Vault;
 use crate::view::account_label;
 use chrono::Local;
-use std::path::PathBuf;
+use serde::{Deserialize, Serialize};
+use std::io::Read;
+use std::path::{Path, PathBuf};
 
-fn target_dir() -> PathBuf {
+pub(crate) enum Format {
+    Csv,
+    Camt052,
+    Pdf,
+}
+
+pub(crate) fn choose_path(app: &crate::AppWindow, format: Format) -> Option<PathBuf> {
+    let settings = crate::store::default_path().with_file_name("export.json");
+    let (title, label, extension, prefix) = match format {
+        Format::Csv => ("Umsätze als CSV speichern", "CSV", "csv", "bankingcraft-umsaetze"),
+        Format::Camt052 => ("Umsätze als camt.052 speichern", "camt.052", "xml", "bankingcraft-camt052"),
+        Format::Pdf => ("Umsätze als PDF speichern", "PDF", "pdf", "bankingcraft-umsaetze"),
+    };
+    let mut dialog = rfd::FileDialog::new()
+        .set_title(i18n::tr(title))
+        .add_filter(label, &[extension])
+        .set_directory(target_dir(&settings))
+        .set_file_name(format!("{prefix}-{}.{extension}", Local::now().format("%Y%m%d-%H%M%S")));
+    app.with_native(|window| dialog = dialog.clone().set_parent(window));
+    // Keep the exact path confirmed by the native dialog, including overwrite confirmation.
+    let selected = dialog.save_file();
+    if remember_dir(&settings, selected.as_deref()).is_err() {
+        log::warn!("Der zuletzt gewählte Exportordner konnte nicht gespeichert werden");
+    }
+    selected
+}
+
+#[derive(Serialize, Deserialize)]
+struct ExportPreferences {
+    directory: PathBuf,
+}
+
+fn remembered_dir(settings: &Path) -> Option<PathBuf> {
+    let file = std::fs::File::open(settings).ok()?;
+    if file.metadata().ok()?.len() > 65_536 { return None; }
+    let mut bytes = Vec::new();
+    file.take(65_537).read_to_end(&mut bytes).ok()?;
+    if bytes.len() > 65_536 { return None; }
+    let preferences: ExportPreferences = serde_json::from_slice(&bytes).ok()?;
+    let directory = preferences.directory;
+    (directory.is_absolute() && directory.is_dir()).then_some(directory)
+}
+
+fn remember_dir(settings: &Path, selected: Option<&Path>) -> std::io::Result<()> {
+    // Cancelling a dialog must not replace the previous choice.
+    let Some(selected) = selected else { return Ok(()); };
+    let directory = selected.parent()
+        .filter(|directory| directory.is_absolute() && directory.is_dir())
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "Invalid export directory"))?
+        .to_path_buf();
+    if let Some(parent) = settings.parent() { std::fs::create_dir_all(parent)?; }
+    crate::private_file::replace(settings, &serde_json::to_vec(&ExportPreferences { directory })?)
+}
+
+fn target_dir(settings: &Path) -> PathBuf {
+    if let Some(directory) = remembered_dir(settings) { return directory; }
     directories::UserDirs::new()
-        .and_then(|u| u.download_dir().map(|d| d.to_path_buf()).or_else(|| Some(u.home_dir().to_path_buf())))
+        .map(|u| u.download_dir().filter(|d| d.is_dir()).unwrap_or(u.home_dir()).to_path_buf())
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
@@ -53,11 +113,9 @@ pub(crate) fn csv_content(v: &Vault, idx: &[usize]) -> String {
     out
 }
 
-pub fn csv(v: &Vault, idx: &[usize]) -> Result<PathBuf, String> {
+pub fn csv(v: &Vault, idx: &[usize], path: &Path) -> Result<(), String> {
     let out = csv_content(v, idx);
-    let path = target_dir().join(format!("bankingcraft-umsaetze-{}-{:08x}.csv", Local::now().format("%Y%m%d-%H%M%S"), rand::random::<u32>()));
-    crate::private_file::write_new(&path, out.as_bytes()).map_err(|e| e.to_string())?;
-    Ok(path)
+    crate::private_file::replace(path, out.as_bytes()).map_err(|e| e.to_string())
 }
 
 fn x(s: &str) -> String {
@@ -127,10 +185,45 @@ pub(crate) fn camt052_content(v: &Vault, idx: &[usize]) -> String {
     xml
 }
 
-pub fn camt052(v: &Vault, idx: &[usize]) -> Result<PathBuf, String> {
+pub fn camt052(v: &Vault, idx: &[usize], path: &Path) -> Result<(), String> {
     let xml = camt052_content(v, idx);
-    let now = Local::now();
-    let path = target_dir().join(format!("bankingcraft-camt052-{}-{:08x}.xml", now.format("%Y%m%d-%H%M%S"), rand::random::<u32>()));
-    crate::private_file::write_new(&path, xml.as_bytes()).map_err(|e| e.to_string())?;
-    Ok(path)
+    crate::private_file::replace(path, xml.as_bytes()).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod directory_tests {
+    use super::*;
+
+    #[test]
+    fn export_directory_persists_across_formats_and_restarts_and_survives_cancellation() {
+        let root = std::env::temp_dir().join(format!("bankingcraft-export-dir-{:016x}", rand::random::<u64>()));
+        let settings = root.join("preferences/export.json");
+        let fallback = target_dir(&settings);
+        remember_dir(&settings, None).unwrap();
+        assert!(!settings.exists());
+        for extension in ["pdf", "csv", "xml"] {
+            let directory = root.join(format!("Ablage für {extension}"));
+            std::fs::create_dir_all(&directory).unwrap();
+            remember_dir(&settings, Some(&directory.join(format!("Umsätze.{extension}")))).unwrap();
+            // Read fresh from disk, as the next export or a restarted app does.
+            assert_eq!(target_dir(&settings), directory);
+            let saved = std::fs::read(&settings).unwrap();
+            remember_dir(&settings, None).unwrap();
+            assert_eq!(std::fs::read(&settings).unwrap(), saved);
+            assert_eq!(target_dir(&settings), directory);
+            assert!(!String::from_utf8(saved).unwrap().contains("Umsätze"), "store only the directory");
+        }
+        let remembered = target_dir(&settings);
+        std::fs::remove_dir(&remembered).unwrap();
+        assert_eq!(target_dir(&settings), fallback, "unavailable folders use the default");
+        for invalid in ["{}", "invalid", "{\"directory\":\"relative/path\"}"] {
+            std::fs::write(&settings, invalid).unwrap();
+            assert_eq!(target_dir(&settings), fallback);
+        }
+        std::fs::write(&settings, " ".repeat(65_537)).unwrap();
+        assert_eq!(target_dir(&settings), fallback);
+        std::fs::write(&settings, serde_json::to_vec(&ExportPreferences { directory: settings.clone() }).unwrap()).unwrap();
+        assert_eq!(target_dir(&settings), fallback, "a regular file is not a directory");
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

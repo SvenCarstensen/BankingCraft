@@ -1,39 +1,38 @@
-# BankingCraft 0.2.4
+# BankingCraft 0.2.5
 
-Version 0.2.4 fixes long SEPA payment references and closes the approval dialog
-automatically after a successful operation. It remains an **early-alpha release
-for evaluation and development**.
+Version 0.2.5 adds transaction date filters, PDF export and a shared, remembered
+export folder. It remains an **early-alpha release for evaluation and development**.
 
-## Payment references
+## Transaction filters
 
-- Accept up to 140 characters in the SEPA payment reference, including a single
-  line longer than 35 characters. Standard, instant and scheduled transfers and
-  standing orders use the corrected SEPA limit.
-- Preserve long references without truncation or inserted spaces and line breaks.
-  Umlauts count as characters; spaces, punctuation and existing line breaks count
-  toward the total. Other, stricter limits remain enforced.
-- Keep comparison signs in bank error messages: `39>35` is no longer displayed
-  as the misleading `3935`.
+- Select the complete last calendar month, the month before that, or a custom
+  date range with inclusive start and end dates.
+- Show All as the first option and select it when opening the transaction page
+  or switching accounts. The existing 30-day, 90-day and current-year filters
+  remain available.
+- Validate custom dates, clear details excluded by the current filters, and show
+  day totals for bounded historical ranges instead of a current account balance.
 
-## Approval dialogs and local builds
+## PDF, CSV and camt.052 exports
 
-- Close the waiting dialog after confirmed success and successful local saving,
-  and show the result as a notification in the application.
-- Keep rejected, cancelled and uncertain outcomes visible. Confirmed instant
-  execution does not trigger an additional status query; pending payments retain
-  the existing bounded status-query flow and protection against resubmission.
-- Show the application version on the vault-opening screen and support complete
-  local Debug builds of both the app and its native banking runtime.
+- Export the currently filtered transaction list as a readable, searchable PDF,
+  with account and filter information, currency totals and page numbers.
+- Preserve long references and Unicode text; long reports continue across pages.
+  Pending transactions are labelled and excluded from income/expense totals.
+- Choose the filename and destination in the native save dialog for PDF, CSV and
+  camt.052 XML. Existing files use the system's replacement confirmation.
+- Reuse the last selected export folder across all three formats and after an
+  app restart. Cancelling leaves the previous folder unchanged. An unavailable
+  folder falls back to Downloads or the home folder.
+- Keep CSV quoting, formula protection and camt.052 transaction content intact.
 
 ## Downloads and upgrading
 
-The lockfile updates `pin-project-lite` from the withdrawn 0.2.17 release to
-0.2.19 so the required dependency audit passes without suppressing the warning.
-
 Existing encrypted vaults remain compatible; this update adds no vault migration.
-Existing bank connections and stored payment references are retained.
+Existing bank connections, transactions and stored payment references are retained.
+The shared export folder is a separate local preference containing only a directory path.
 
-- **macOS:** open `BankingCraft-0.2.4-macos-aarch64.dmg` on an Apple Silicon Mac and
+- **macOS:** open `BankingCraft-0.2.5-macos-aarch64.dmg` on an Apple Silicon Mac and
   drag BankingCraft to Applications. The app and DMG are Developer ID signed and
   Apple notarized, with stapled tickets. The authorized signer remains
   **Sven Carstensen (Y322FFQ9N6)**; AppCreation GmbH remains the publisher.
@@ -48,23 +47,24 @@ Existing bank connections and stored payment references are retained.
 
 ## Validation
 
-Local preparation passed 207 workspace tests (8 explicitly ignored tests), Clippy
-with warnings treated as errors, a Debug build, 25 release-tooling tests and the
-native offline regressions.
-Payment tests cover lengths from 0 to 141, umlauts, spaces and punctuation, a
-39-character reference through the adapter, and exact 140-character references
-in all nine standard/instant/scheduled payment XML and format combinations.
-UI and IPC tests verify automatic dialog closure on success, retained error and
-cancellation results, and no status query after confirmed execution.
-Tests use synthetic data; no live payment was performed for this change.
+Local checks passed 214 workspace tests (8 explicitly ignored tests), Clippy with
+warnings treated as errors, a Debug build and 25 release-tooling tests. The
+RustSec audit passed with the four existing unmaintained-package warnings.
+
+Local preparation uses synthetic transaction data to check calendar boundaries,
+All defaults, selected-row export, readable multi-page PDFs, custom filenames,
+replacement of exports, and persistence of the shared export folder. PDF pages
+were rendered and their extracted text checked for transaction order, Unicode,
+complete long references and currency totals. No live bank retrieval or payment
+was performed for this change.
 
 Publication requires successful GitHub-hosted Linux, Windows and macOS builds,
 license checks, workspace tests, Clippy, native offline validation and packaged
 startup checks. The macOS packages additionally require signature verification,
 notarization, stapled tickets and Gatekeeper acceptance.
 
-See [installation](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.4/docs/releases.md),
-[testing](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.4/docs/testing.md),
-[earlier releases](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.4/docs/release-history.md)
+See [installation](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.5/docs/releases.md),
+[testing](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.5/docs/testing.md),
+[earlier releases](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.5/docs/release-history.md)
 and the existing
-[alpha limitations](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.4/README.md#development-status-and-known-limitations).
+[alpha limitations](https://github.com/SvenCarstensen/BankingCraft/blob/v0.2.5/README.md#development-status-and-known-limitations).

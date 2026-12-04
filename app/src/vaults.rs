@@ -277,7 +277,9 @@ pub(crate) fn reset_vault_view(app: &AppWindow) {
     st.set_history_entries(Default::default());
     st.set_history_search(Default::default());
     st.set_history_filter(0); st.set_history_sort(0); st.set_history_selected(None);
-    st.set_tx_period(1);
+    st.set_tx_period(3);
+    st.set_tx_date_from(Default::default());
+    st.set_tx_date_to(Default::default());
     st.set_so_day("1".into());
     st.set_so_first(chrono::Local::now().date_naive().format("%d.%m.%Y").to_string());
     st.set_busy_text(Default::default());

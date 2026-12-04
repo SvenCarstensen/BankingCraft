@@ -228,6 +228,8 @@ pub struct Data {
     pub tx_search: SharedString,
     pub tx_category: SharedString,
     pub tx_period: i32,
+    pub tx_date_from: SharedString,
+    pub tx_date_to: SharedString,
     pub tx_summary: SharedString,
     pub tx_detail: TxDetail,
     pub category_manager: CategoryManager,
@@ -395,7 +397,9 @@ impl Default for Data {
             tx_account: Default::default(),
             tx_search: Default::default(),
             tx_category: Default::default(),
-            tx_period: 2,
+            tx_period: 3,
+            tx_date_from: Default::default(),
+            tx_date_to: Default::default(),
             tx_summary: Default::default(),
             tx_detail: Default::default(),
             category_manager: Default::default(),
@@ -545,6 +549,7 @@ pub struct Callbacks {
     delete_category: Callback<dyn Fn()>,
     export_csv: Callback<dyn Fn()>,
     export_camt: Callback<dyn Fn()>,
+    export_pdf: Callback<dyn Fn()>,
     check_iban: Callback<dyn Fn(SharedString)>,
     send_transfer: Callback<dyn Fn()>,
     save_transfer: Callback<dyn Fn()>,
@@ -763,6 +768,12 @@ impl AppState {
         }
         if before.tx_period != after.tx_period {
             data.tx_period = after.tx_period;
+        }
+        if before.tx_date_from != after.tx_date_from {
+            data.tx_date_from = after.tx_date_from.clone();
+        }
+        if before.tx_date_to != after.tx_date_to {
+            data.tx_date_to = after.tx_date_to.clone();
         }
         if before.tx_summary != after.tx_summary {
             data.tx_summary = after.tx_summary.clone();
@@ -1395,6 +1406,18 @@ impl AppState {
     }
     pub fn set_tx_period(&self, value: i32) {
         self.data.borrow_mut().tx_period = value;
+    }
+    pub fn get_tx_date_from(&self) -> SharedString {
+        self.data.borrow().tx_date_from.clone()
+    }
+    pub fn set_tx_date_from(&self, value: SharedString) {
+        self.data.borrow_mut().tx_date_from = value;
+    }
+    pub fn get_tx_date_to(&self) -> SharedString {
+        self.data.borrow().tx_date_to.clone()
+    }
+    pub fn set_tx_date_to(&self, value: SharedString) {
+        self.data.borrow_mut().tx_date_to = value;
     }
     pub fn get_tx_summary(&self) -> SharedString {
         self.data.borrow().tx_summary.clone()
@@ -2240,6 +2263,13 @@ impl AppState {
     }
     pub fn on_export_csv(&self, callback: impl Fn() + 'static) {
         self.callbacks.borrow_mut().export_csv = Some(std::rc::Rc::new(callback));
+    }
+    pub fn on_export_pdf(&self, callback: impl Fn() + 'static) {
+        self.callbacks.borrow_mut().export_pdf = Some(std::rc::Rc::new(callback));
+    }
+    pub fn invoke_export_pdf(&self) {
+        let callback = self.callbacks.borrow().export_pdf.clone();
+        if let Some(callback) = callback { callback(); }
     }
     pub fn invoke_export_csv(&self) {
         let callback = self.callbacks.borrow().export_csv.clone();

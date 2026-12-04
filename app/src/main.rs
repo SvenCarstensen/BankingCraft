@@ -188,7 +188,7 @@ fn main() {
     transactions_ui::install(&app);
     categories_ui::install(&app);
     let st = app.global::<AppState>();
-    st.set_tx_period(1);
+    st.set_tx_period(3);
     st.set_so_first(Local::now().date_naive().format("%d.%m.%Y").to_string());
 
     let bridge = Bridge::new(app.as_weak());
@@ -204,7 +204,11 @@ fn main() {
         let weak = app.as_weak();
         st.on_navigate(move |p| {
             let app = weak.unwrap();
-            app.global::<AppState>().set_page(p);
+            if p == 2 {
+                transactions_ui::open(&app);
+            } else {
+                app.global::<AppState>().set_page(p);
+            }
             if p == 7 {
                 refresh_readers(&app);
             }
@@ -266,10 +270,7 @@ fn main() {
             let st = app.global::<AppState>();
             let pos = VIEW.with(|vs| vs.borrow().account_filter.iter().position(|&a| a as i32 == id));
             st.set_tx_account(pos.map(|p| p as i32 + 1).unwrap_or(0));
-            st.set_page(2);
-            let c = ctx();
-            let v = c.vault.lock().unwrap();
-            VIEW.with(|vs| view::refresh_transactions(&app, &v, &vs.borrow()));
+            transactions_ui::open(&app);
         });
     }
 
@@ -296,14 +297,18 @@ fn main() {
         let weak = app.as_weak();
         st.on_export_csv(move || {
             let app = weak.unwrap();
+            let st = app.global::<AppState>();
+            if st.get_busy() || !st.get_unlocked() { return; }
+            let Some(path) = export::choose_path(&app, export::Format::Csv) else { return; };
+            if st.get_busy() || !st.get_unlocked() { return; }
             let idx = visible_tx(&app);
             let c = ctx();
             let v = c.vault.lock().unwrap();
-            let result=export::csv(&v, &idx);
+            let result=export::csv(&v, &idx, &path);
             drop(v);
             history::record(&app,"Umsätze als CSV exportiert",history::Status::result(result.is_ok(),false));
             match result {
-                Ok(p) => toast(&app, &i18n::tr_format!("{} Umsätze exportiert:\n{}", idx.len(), p.display()), false),
+                Ok(()) => toast(&app, &i18n::tr_format!("{} Umsätze exportiert:\n{}", idx.len(), path.display()), false),
                 Err(e) => toast(&app, &e, true),
             }
         });
@@ -312,15 +317,42 @@ fn main() {
         let weak = app.as_weak();
         st.on_export_camt(move || {
             let app = weak.unwrap();
+            let st = app.global::<AppState>();
+            if st.get_busy() || !st.get_unlocked() { return; }
+            let Some(path) = export::choose_path(&app, export::Format::Camt052) else { return; };
+            if st.get_busy() || !st.get_unlocked() { return; }
             let idx = visible_tx(&app);
             let c = ctx();
             let v = c.vault.lock().unwrap();
-            let result=export::camt052(&v, &idx);
+            let result=export::camt052(&v, &idx, &path);
             drop(v);
             history::record(&app,"Umsätze als CAMT052 exportiert",history::Status::result(result.is_ok(),false));
             match result {
-                Ok(p) => toast(&app, &i18n::tr_format!("{} Umsätze als camt.052 exportiert:\n{}", idx.len(), p.display()), false),
+                Ok(()) => toast(&app, &i18n::tr_format!("{} Umsätze als camt.052 exportiert:\n{}", idx.len(), path.display()), false),
                 Err(e) => toast(&app, &e, true),
+            }
+        });
+    }
+
+    {
+        let weak = app.as_weak();
+        st.on_export_pdf(move || {
+            let app = weak.unwrap();
+            let st = app.global::<AppState>();
+            if st.get_busy() || !st.get_unlocked() { return; }
+            if visible_tx(&app).is_empty() { return; }
+            let Some(path) = export::choose_path(&app, export::Format::Pdf) else { return; };
+            if st.get_busy() || !st.get_unlocked() { return; }
+            let idx = visible_tx(&app);
+            let c = ctx();
+            let v = c.vault.lock().unwrap();
+            let selection = export::PdfSelection::from_view(&st, &v);
+            let result = export::pdf(&v, &idx, &selection, &path);
+            drop(v);
+            history::record(&app, "Umsätze als PDF exportiert", history::Status::result(result.is_ok(), false));
+            match result {
+                Ok(()) => toast(&app, &i18n::tr_format!("{} Umsätze als PDF exportiert:\n{}", idx.len(), path.display()), false),
+                Err(error) => toast(&app, &error, true),
             }
         });
     }

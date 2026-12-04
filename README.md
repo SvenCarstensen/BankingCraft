@@ -59,17 +59,18 @@ filename and key derivation remain compatible.
 
 ## Downloads
 
-Get the [0.2.4 alpha release](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.2.4)
-for Linux x64, Windows x64 or Apple Silicon Macs. Version 0.2.4 accepts SEPA
-payment references up to 140 characters without artificial line breaks and
-closes the approval dialog after confirmed success. Errors and uncertain
-outcomes remain visible, and confirmed instant payments need no further status query.
+Get the [0.2.5 alpha release](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.2.5)
+for Linux x64, Windows x64 or Apple Silicon Macs. Version 0.2.5 adds last-month,
+previous-month and custom date filters, with All selected when opening transactions
+or switching accounts. Export the filtered transactions as PDF, CSV or camt.052,
+choose the filename and folder, and reuse the last export folder across formats
+and app restarts.
 The existing [0.1.0 Intel download](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.1.0)
 remains available unchanged. The macOS app and DMG are Developer ID signed and Apple notarized.
 The signing identity is **Sven Carstensen (Y322FFQ9N6)**, the authorized Apple account;
 AppCreation GmbH remains the app's publisher. Windows packages are not Authenticode signed.
 
-See the [0.2.4 release notes](docs/release-notes.md) and
+See the [0.2.5 release notes](docs/release-notes.md) and
 [installation instructions](docs/releases.md) for package choices, signature verification
 and platform requirements. Existing vaults remain compatible; the alpha limitations above
 still apply. Earlier `v0.0.10` downloads do not contain these backend and signing updates.
@@ -606,13 +607,12 @@ native worker. Sharing libraries with GnuCash does not establish
 identical security: BankingCraft's UI, IPC, encrypted persistence, packaging and
 payment authorization are separate code requiring review.
 
-Local verification for 0.2.4 on December 3, 2026 passed **207 workspace tests** (8 ignored),
-Clippy with warnings as errors, a Debug build and native offline regressions with
-ASan/UBSan. New coverage checks SEPA purpose limits, unchanged 140-character XML
-references in nine payment/format combinations, automatic approval-dialog closure,
-retained errors and cancellation, and no status query after confirmed execution.
-Tests use synthetic accounts; no live bank retrieval or payment was performed
-for this change. Hosted release builds repeat the platform and packaging checks.
+Local verification for 0.2.5 on December 4, 2026 covers transaction date boundaries,
+default filters, selected-row exports, multi-page PDF text, custom filenames and
+folders, replacing exports, and persistence of the shared export folder. Tests use
+synthetic accounts; no live bank retrieval or payment was performed for this change.
+Hosted release builds repeat the platform and packaging checks. See
+[testing](docs/testing.md) for the recorded results.
 Earlier live
 Postbank PIN/TAN checks retrieved account data, balances and
 transactions, including credit-card transactions; the updated synchronization display was

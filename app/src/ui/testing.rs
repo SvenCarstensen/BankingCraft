@@ -378,18 +378,154 @@ fn long_account_names_do_not_expand_transaction_filter_controls() {
                     .next()
                     .unwrap()
                     .rect();
-                let period = harness.get_by_label(i18n::tr("30 Tage")).rect();
                 let search = harness
                     .query_all_by_role(Role::TextInput)
                     .next()
                     .unwrap()
                     .rect();
-                assert!(
-                    account.right() + 10. <= period.left(),
-                    "{language:?} {width}: {account:?} {period:?}"
-                );
+                assert!(account.right() + 10. <= search.left());
+                assert!(search.right() < width - 20.);
                 assert!((account.center().y - search.center().y).abs() <= 1.);
-                assert!((account.center().y - period.center().y).abs() <= 1.);
+                let mut right = account.left();
+                for label in ["Alle", "30 Tage", "90 Tage", "Letzter Monat", "Vorletzter Monat", "Dieses Jahr", "Eigener Zeitraum"] {
+                    let period = harness.get_by_label(i18n::tr(label)).rect();
+                    assert!(period.left() >= right && period.right() < width - 20., "{language:?} {width}: {period:?}");
+                    assert!(period.top() > search.bottom());
+                    right = period.right();
+                }
+            }
+        });
+    }
+}
+
+#[test]
+fn transaction_period_controls_filter_rows_and_validate_date_edits() {
+    use super::Model;
+    use chrono::{Datelike, Duration, Local, Months};
+    use egui::{accesskit::Role, Key};
+    use egui_kittest::kittest::{By, Queryable};
+    i18n::with_language(i18n::Language::German, || {
+        let app = AppWindow::new().unwrap();
+        let st = app.global::<crate::AppState>();
+        st.set_unlocked(true);
+        st.set_page(2);
+        st.set_tx_account(1);
+        st.set_tx_period(3);
+        let today = Local::now().date_naive();
+        let this_month = today.with_day(1).unwrap();
+        let last_month = this_month - Months::new(1);
+        let previous_month = this_month - Months::new(2);
+        let mut vault = crate::store::Vault::default();
+        let id = vault.merge_accounts(1, vec![banking::Account { product: "Testkonto".into(), ..Default::default() }])[0];
+        vault.accounts[0].balance = Some(banking::Balance { booked: 100.into(), available: None, currency: "EUR".into(), date: today });
+        for (i, date) in [previous_month, last_month - Duration::days(1), last_month, this_month - Duration::days(1), today].into_iter().enumerate() {
+            let mut tx = crate::business_tests::tx(-100 * (i as i64 + 1), &date.to_string());
+            tx.counterparty_name = format!("Testumsatz {}", i + 1);
+            vault.merge_transactions(id, vec![tx]);
+        }
+        let mut vs = crate::view::ViewState::default();
+        crate::view::refresh_all(&app, &vault, &mut vs);
+        crate::view::show_detail(&app, &vault, 4);
+        let weak = app.as_weak();
+        st.on_tx_filter_changed(move || crate::view::refresh_transactions(&weak.unwrap(), &vault, &vs));
+        let weak = app.as_weak();
+        st.on_navigate(move |page| {
+            let app = weak.unwrap();
+            if page == 2 { crate::transactions_ui::open(&app); } else { app.global::<crate::AppState>().set_page(page); }
+        });
+        let indices = || st.get_tx_rows().iter().filter(|row| !row.is_header).map(|row| row.index).collect::<Vec<_>>();
+        let mut harness = harness(&app, 1100., 860.);
+        harness.get_by_label("Letzter Monat").click(); harness.run_steps(3);
+        assert_eq!(indices(), [3, 2]);
+        assert!(!st.get_tx_detail().valid);
+        assert!(st.get_tx_summary().contains("Ausgaben 7,00 €"));
+        assert!(st.get_tx_rows().iter().filter(|r| r.is_header).all(|r| r.day_balance.starts_with("Tagessumme")));
+        harness.get_by_label("Vorletzter Monat").click(); harness.run_steps(3);
+        assert_eq!(indices(), [1, 0]);
+        harness.get_by_label("Eigener Zeitraum").click(); harness.run_steps(3);
+        assert!(!st.get_tx_date_from().is_empty() && !st.get_tx_date_to().is_empty());
+        st.set_tx_date_from(String::new()); st.set_tx_date_to(String::new());
+        harness.run_steps(2);
+        harness.get(By::new().role(Role::TextInput).label("Von")).click(); harness.run_steps(2);
+        harness.get(By::new().role(Role::TextInput).label("Von")).type_text(&crate::view::fmt_date(last_month));
+        harness.run_steps(3);
+        assert!(indices().is_empty());
+        harness.get(By::new().role(Role::TextInput).label("Bis einschließlich")).click(); harness.run_steps(2);
+        harness.get(By::new().role(Role::TextInput).label("Bis einschließlich")).type_text(&crate::view::fmt_date(this_month - Duration::days(1)));
+        harness.run_steps(3);
+        assert_eq!(indices(), [3, 2]);
+        harness.key_press(Key::Tab); harness.run_steps(2);
+        if let Some(dir) = std::env::var_os("BANKINGCRAFT_PERIOD_PREVIEW") {
+            let dir = std::path::PathBuf::from(dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            harness.render().unwrap().save(dir.join("custom-period.png")).unwrap();
+        }
+        harness.get_by_label("Alle").click(); harness.run_steps(3);
+        assert_eq!(indices(), [4, 3, 2, 1, 0]);
+        assert!(harness.query(By::new().role(Role::TextInput).label("Von")).is_none());
+        harness.get_by_label("Eigener Zeitraum").click(); harness.run_steps(3);
+        assert_eq!(indices(), [3, 2], "custom dates survive preset changes");
+        st.set_tx_date_to(String::new()); harness.run_steps(2);
+        harness.get(By::new().role(Role::TextInput).label("Bis einschließlich")).click(); harness.run_steps(2);
+        harness.get(By::new().role(Role::TextInput).label("Bis einschließlich")).type_text(&crate::view::fmt_date(last_month - Duration::days(1)));
+        harness.run_steps(3);
+        assert!(indices().is_empty());
+        harness.get_by_label("Das Startdatum darf nicht nach dem Enddatum liegen.");
+        harness.get_by_label("Letzter Monat").click(); harness.run_steps(3);
+        assert_eq!(indices(), [3, 2], "invalid custom dates do not affect presets");
+        harness.get(By::new().role(Role::ComboBox)).click(); harness.run_steps(2);
+        harness.get_by_label(&st.get_account_names().row_data(0).unwrap()).click(); harness.run_steps(3);
+        assert_eq!(st.get_tx_period(), 3, "changing the account resets the date filter");
+        assert_eq!(indices(), [4, 3, 2, 1, 0]);
+        harness.get_by_label("Letzter Monat").click(); harness.run_steps(3);
+        assert_eq!(indices(), [3, 2]);
+        st.invoke_navigate(1); harness.run_steps(3);
+        st.invoke_navigate(2); harness.run_steps(3);
+        assert_eq!(st.get_tx_period(), 3, "opening the page restores all transactions");
+        assert_eq!(indices(), [4, 3, 2, 1, 0]);
+    });
+}
+
+#[test]
+fn pdf_export_button_uses_the_visible_rows_and_fits_the_transaction_toolbar() {
+    use std::{cell::RefCell, rc::Rc};
+    use egui_kittest::kittest::Queryable;
+    for language in [i18n::Language::German, i18n::Language::English, i18n::Language::French, i18n::Language::Spanish] {
+        i18n::with_language(language, || {
+            let app = AppWindow::new().unwrap();
+            let st = app.global::<crate::AppState>();
+            st.set_unlocked(true); st.set_page(2);
+            st.set_tx_summary("970 Umsätze · Einnahmen 95.628,85 € · Ausgaben 87.309,74 €".into());
+            let calls = Rc::new(RefCell::new(Vec::new()));
+            let captured = calls.clone(); let weak = app.as_weak();
+            st.on_export_pdf(move || captured.borrow_mut().push(crate::visible_tx(&weak.unwrap())));
+            for width in [1100., 1360.] {
+                st.set_tx_rows(super::ModelRc::new(vec![
+                    super::state::TxRow { is_header: true, ..Default::default() },
+                    super::state::TxRow { index: 42, ..Default::default() },
+                    super::state::TxRow { index: 7, ..Default::default() },
+                ]));
+                let mut h = harness(&app, width, 860.);
+                let mut last_right = 0.;
+                let summary = h.get_by_label(&st.get_tx_summary()).rect();
+                assert!(summary.right() <= width - 20.);
+                for label in ["PDF", "CSV", "camt.052", "Umsätze synchronisieren"] {
+                    let rect = h.get_by_label(i18n::tr(label)).rect();
+                    assert!(rect.left() >= 240. && rect.left() >= last_right && rect.right() <= width - 20., "{language:?} {width}: {rect:?}");
+                    assert!(summary.top() >= rect.bottom(), "summary must remain below export actions");
+                    last_right = rect.right();
+                }
+                h.get_by_label("PDF").click(); h.run_steps(3);
+                assert_eq!(calls.borrow().last().unwrap(), &[42, 7]);
+                let count = calls.borrow().len();
+                st.set_tx_rows(Default::default()); h.run_steps(3);
+                h.get_by_label("PDF").click(); h.run_steps(3);
+                assert_eq!(calls.borrow().len(), count, "empty selection cannot be exported");
+                if width == 1100. && language == i18n::Language::German {
+                    if let Some(directory) = std::env::var_os("BANKINGCRAFT_PDF_PREVIEW") {
+                        h.render().unwrap().save(std::path::PathBuf::from(directory).join("pdf-toolbar.png")).unwrap();
+                    }
+                }
             }
         });
     }

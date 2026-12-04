@@ -1,6 +1,12 @@
 //! Transaction-page actions use the account selected at the time of the click.
 use crate::{AppState, AppWindow, VIEW};
 
+pub(crate) fn open(app: &AppWindow) {
+    let st = app.global::<AppState>();
+    st.set_tx_period(3); // All transactions whenever the page is opened.
+    st.set_page(2);
+    st.invoke_tx_filter_changed();
+}
 
 pub(crate) fn install(app: &AppWindow) {
     install_with(app, |account| match account {

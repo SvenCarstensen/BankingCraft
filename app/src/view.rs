@@ -437,7 +437,31 @@ pub fn tx_row(v: &Vault, i: usize, with_account: bool) -> TxRow {
     }
 }
 
-fn transaction_indices(v: &Vault, account: Option<u32>, since: Option<NaiveDate>, search: &str, cat_filter: &str) -> Vec<usize> {
+pub fn transaction_date_bounds(period: i32, today: NaiveDate, from: &str, to: &str) -> Result<(Option<NaiveDate>, Option<NaiveDate>), &'static str> {
+    match period {
+        0 => Ok((Some(today - Duration::days(30)), None)),
+        1 => Ok((Some(today - Duration::days(90)), None)),
+        2 => Ok((NaiveDate::from_ymd_opt(today.year(), 1, 1), None)),
+        4 | 5 => {
+            let this_month = today.with_day(1).unwrap();
+            let start = this_month - Months::new(if period == 4 { 1 } else { 2 });
+            let end = start + Months::new(1) - Duration::days(1);
+            Ok((Some(start), Some(end)))
+        }
+        6 => {
+            let (Some(start), Some(end)) = (parse_date(from), parse_date(to)) else {
+                return Err("Bitte Start- und Enddatum als TT.MM.JJJJ eingeben.");
+            };
+            if start > end {
+                return Err("Das Startdatum darf nicht nach dem Enddatum liegen.");
+            }
+            Ok((Some(start), Some(end)))
+        }
+        _ => Ok((None, None)),
+    }
+}
+
+fn transaction_indices(v: &Vault, account: Option<u32>, since: Option<NaiveDate>, until: Option<NaiveDate>, search: &str, cat_filter: &str) -> Vec<usize> {
     let search = search.to_lowercase();
     let mut idx: Vec<usize> = (0..v.transactions.len())
         .filter(|&i| {
@@ -449,6 +473,12 @@ fn transaction_indices(v: &Vault, account: Option<u32>, since: Option<NaiveDate>
             }
             if let Some(s) = since {
                 if !t.tx.date_unknown && t.tx.booking_date < s {
+                    return false;
+                }
+            }
+            if let Some(end) = until {
+                // Undated transactions cannot be assigned to a specific historical period.
+                if t.tx.date_unknown || t.tx.booking_date > end {
                     return false;
                 }
             }
@@ -483,19 +513,19 @@ pub fn refresh_transactions(app: &AppWindow, v: &Vault, vs: &ViewState) {
     let today = Local::now().date_naive();
     let acc_idx = st.get_tx_account();
     let account: Option<u32> = if acc_idx <= 0 { None } else { vs.account_filter.get(acc_idx as usize - 1).copied() };
-    let since = match st.get_tx_period() {
-        0 => Some(today - Duration::days(30)),
-        1 => Some(today - Duration::days(90)),
-        2 => NaiveDate::from_ymd_opt(today.year(), 1, 1),
-        _ => None,
-    };
+    let bounds = transaction_date_bounds(st.get_tx_period(), today, &st.get_tx_date_from(), &st.get_tx_date_to());
     let search = st.get_tx_search().to_lowercase();
     let cat_filter = st.get_tx_category().to_string();
 
-    let idx = transaction_indices(v, account, since, &search, &cat_filter);
+    let idx = bounds.map(|(since, until)| transaction_indices(v, account, since, until, &search, &cat_filter)).unwrap_or_default();
+    let detail = st.get_tx_detail();
+    if detail.valid && !idx.iter().any(|&i| i as i32 == detail.index) {
+        st.set_tx_detail(TxDetail::default());
+    }
 
     // running end-of-day balance (only meaningful for a single account with known balance)
-    let mut running = account.filter(|id| !crate::paypal::is_paypal(v, *id)).and_then(|a| v.account(a)).and_then(|a| a.balance.as_ref()).map(|b| b.booked);
+    // The current account balance is not the closing balance of an earlier period.
+    let mut running = account.filter(|_| bounds.is_ok_and(|(_, until)| until.is_none())).filter(|id| !crate::paypal::is_paypal(v, *id)).and_then(|a| v.account(a)).and_then(|a| a.balance.as_ref()).map(|b| b.booked);
     let mut rows = Vec::new();
     let mut sums = BTreeMap::<String, (Decimal, Decimal)>::new();
     let mut i = 0;
@@ -664,6 +694,46 @@ mod amount_tests {
     }
 
     #[test]
+    fn transaction_periods_cover_complete_calendar_months_and_validate_custom_bounds() {
+        use crate::business_tests::date;
+        for (today, period, start, end) in [
+            ("2026-12-04", 4, "2026-11-01", "2026-11-30"),
+            ("2026-12-04", 5, "2026-10-01", "2026-10-31"),
+            ("2026-01-31", 4, "2025-12-01", "2025-12-31"),
+            ("2026-01-01", 5, "2025-11-01", "2025-11-30"),
+            ("2026-02-28", 5, "2025-12-01", "2025-12-31"),
+            ("2028-03-31", 4, "2028-02-01", "2028-02-29"),
+            ("2027-04-30", 5, "2027-02-01", "2027-02-28"),
+        ] {
+            assert_eq!(transaction_date_bounds(period, date(today), "", ""), Ok((Some(date(start)), Some(date(end)))));
+        }
+        let today = date("2026-12-04");
+        assert_eq!(transaction_date_bounds(6, today, "29.02.2028", "2028-02-29"), Ok((Some(date("2028-02-29")), Some(date("2028-02-29")))));
+        for (from, to) in [("", ""), ("31.04.2026", "01.05.2026"), ("29.02.2027", "01.03.2027"), ("02.11.2026", "01.11.2026"), ("01.11.2026", "bad")] {
+            assert!(transaction_date_bounds(6, today, from, to).is_err());
+        }
+        for (period, start) in [(0, "2026-11-04"), (1, "2026-09-05"), (2, "2026-01-01")] {
+            assert_eq!(transaction_date_bounds(period, today, "bad", "bad"), Ok((Some(date(start)), None)));
+        }
+        assert_eq!(transaction_date_bounds(3, today, "bad", "bad"), Ok((None, None)));
+    }
+
+    #[test]
+    fn bounded_transaction_filter_includes_both_endpoints_and_excludes_unknown_dates() {
+        use crate::business_tests::{tx, date};
+        let mut v = Vault::default();
+        v.merge_transactions(1, vec![tx(-100, "2026-10-31"), tx(-200, "2026-11-01"), tx(-300, "2026-11-30"), tx(-400, "2026-12-01")]);
+        let mut unknown = tx(-500, "2026-11-15"); unknown.date_unknown = true;
+        let mut pending = tx(-600, "2026-12-01"); pending.pending = true;
+        v.merge_transactions(1, vec![unknown, pending]);
+        v.merge_transactions(2, vec![tx(-700, "2026-11-15")]);
+        assert_eq!(transaction_indices(&v, Some(1), Some(date("2026-11-01")), Some(date("2026-11-30")), "", ""), vec![2, 1]);
+        assert_eq!(transaction_indices(&v, Some(1), Some(date("2026-11-30")), Some(date("2026-11-30")), "", ""), vec![2]);
+        assert_eq!(transaction_indices(&v, Some(1), Some(date("2026-11-01")), Some(date("2026-11-30")), "2,00", ""), vec![1]);
+        assert_eq!(transaction_indices(&v, None, Some(date("2026-11-01")), Some(date("2026-11-30")), "", ""), vec![2, 6, 1]);
+    }
+
+    #[test]
     fn transaction_filters_combine_account_date_search_and_category_and_sort_pending_first() {
         use crate::business_tests::{tx, date};
         let mut v = Vault::default(); let mut pending = tx(-400, "2026-11-01"); pending.pending = true;
@@ -671,11 +741,11 @@ mod amount_tests {
         let mut grocery = tx(-600, "2026-11-03"); grocery.counterparty_name = "REWE".into(); grocery.purpose = "Wocheneinkauf".into();
         v.merge_transactions(1, vec![tx(-100, "2026-10-01"), tx(-200, "2026-11-01"), tx(-300, "2026-11-02"), pending, unknown, grocery]);
         v.merge_transactions(2, vec![tx(-700, "2026-11-04")]);
-        assert_eq!(transaction_indices(&v, Some(1), Some(date("2026-11-01")), "", ""), vec![3, 4, 5, 2, 1]);
-        assert_eq!(transaction_indices(&v, Some(1), None, "rEwE 6,00", "Lebensmittel"), vec![5]);
-        assert!(transaction_indices(&v, Some(2), None, "REWE", "").is_empty());
-        assert!(transaction_indices(&v, None, None, "REWE", "Wohnen").is_empty());
-        assert_eq!(transaction_indices(&v, None, None, "REWE fehlend", ""), Vec::<usize>::new());
+        assert_eq!(transaction_indices(&v, Some(1), Some(date("2026-11-01")), None, "", ""), vec![3, 4, 5, 2, 1]);
+        assert_eq!(transaction_indices(&v, Some(1), None, None, "rEwE 6,00", "Lebensmittel"), vec![5]);
+        assert!(transaction_indices(&v, Some(2), None, None, "REWE", "").is_empty());
+        assert!(transaction_indices(&v, None, None, None, "REWE", "Wohnen").is_empty());
+        assert_eq!(transaction_indices(&v, None, None, None, "REWE fehlend", ""), Vec::<usize>::new());
     }
 
     #[test]

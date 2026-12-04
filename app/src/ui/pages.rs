@@ -1099,49 +1099,48 @@ fn transactions(ui: &mut Ui, t: &Theme, d: &mut Data, a: &mut Actions) {
 
     ui.add_space(14.);
 
-    title(ui, t, "Umsätze", &d.tx_summary, |ui| {
-        if primary(
-            ui,
-            t,
-            "Umsätze synchronisieren",
-            icons::REFRESH,
-            !d.busy && d.account_names.row_count() > 1,
-        ) {
-            action!(a, invoke_refresh_transactions);
-        }
+    ui.horizontal(|ui| {
+        text(ui, tr("Umsätze"), 24., true, t.text);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if primary(
+                ui,
+                t,
+                "Umsätze synchronisieren",
+                icons::REFRESH,
+                !d.busy && d.account_names.row_count() > 1,
+            ) {
+                action!(a, invoke_refresh_transactions);
+            }
 
-        if ghost(ui, t, "camt.052", icons::DOWNLOAD) {
-            action!(a, invoke_export_camt);
-        }
+            if ghost(ui, t, "camt.052", icons::DOWNLOAD) {
+                action!(a, invoke_export_camt);
+            }
 
-        if ghost(ui, t, "CSV", icons::DOWNLOAD) {
-            action!(a, invoke_export_csv);
-        }
+            if ghost(ui, t, "CSV", icons::DOWNLOAD) {
+                action!(a, invoke_export_csv);
+            }
+            if button(ui, t, "PDF", icons::DOWNLOAD, false, !d.busy && d.tx_rows.iter().any(|r| !r.is_header)).clicked() {
+                action!(a, invoke_export_pdf);
+            }
+        });
     });
+    if !d.tx_summary.is_empty() {
+        ui.add_space(4.);
+        text(ui, &d.tx_summary, 13., false, t.text_muted);
+    }
+    ui.add_space(18.);
 
     let w = ui.available_width();
 
     let account_width = 260f32.min(w * 0.26);
 
-    let periods_width = 360f32.min(w * 0.36);
-
     columns(
         ui,
-        &[
-            account_width,
-            periods_width,
-            w - account_width - periods_width - 24.,
-        ],
+        &[account_width, w - account_width - 12.],
         12.,
         |ui, col| {
             let changed = match col {
                 0 => combo(ui, t, "tx-account", &d.account_names, &mut d.tx_account),
-                1 => segmented(
-                    ui,
-                    t,
-                    &["30 Tage", "90 Tage", "Dieses Jahr", "Alle"],
-                    &mut d.tx_period,
-                ),
                 _ => input(
                     ui,
                     t,
@@ -1154,10 +1153,42 @@ fn transactions(ui: &mut Ui, t: &Theme, d: &mut Data, a: &mut Actions) {
             };
 
             if changed {
+                if col == 0 {
+                    d.tx_period = 3;
+                }
                 action!(a, invoke_tx_filter_changed);
             }
         },
     );
+
+    ui.add_space(12.);
+    // Keep the existing period IDs stable, with the default "All" first.
+    let period_ids = [3, 0, 1, 4, 5, 2, 6];
+    let mut selected = period_ids.iter().position(|&id| id == d.tx_period).unwrap_or(0) as i32;
+    if segmented(ui, t, &["Alle", "30 Tage", "90 Tage", "Letzter Monat", "Vorletzter Monat", "Dieses Jahr", "Eigener Zeitraum"], &mut selected) {
+        d.tx_period = period_ids[selected as usize];
+        if d.tx_period == 6 && d.tx_date_from.is_empty() && d.tx_date_to.is_empty() {
+            let today = chrono::Local::now().date_naive();
+            d.tx_date_from = crate::view::fmt_date(today - chrono::Duration::days(30));
+            d.tx_date_to = crate::view::fmt_date(today);
+        }
+        action!(a, invoke_tx_filter_changed);
+    }
+    if d.tx_period == 6 {
+        ui.add_space(12.);
+        columns(ui, &[200., 200.], 12., |ui, col| {
+            let (label, value) = if col == 0 { ("Von", &mut d.tx_date_from) } else { ("Bis einschließlich", &mut d.tx_date_to) };
+            let label = text(ui, tr(label), 12., true, t.text_muted);
+            ui.add_space(4.);
+            if input(ui, t, ("tx-date", col), value, "TT.MM.JJJJ", false).labelled_by(label.id).changed() {
+                action!(a, invoke_tx_filter_changed);
+            }
+        });
+        if let Err(error) = crate::view::transaction_date_bounds(d.tx_period, chrono::Local::now().date_naive(), &d.tx_date_from, &d.tx_date_to) {
+            ui.add_space(6.);
+            text(ui, tr(error), 12., false, t.negative);
+        }
+    }
 
     if let Some(account) = (d.tx_account as usize).checked_sub(1).and_then(|index| d.accounts.row_data(index)) {
         ui.add_space(12.);
