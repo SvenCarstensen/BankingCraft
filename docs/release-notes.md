@@ -1,4 +1,4 @@
-# BankingCraft 0.2.5 (unreleased)
+# BankingCraft 0.2.5
 
 Version 0.2.5 adds transaction date filters, PDF export and a shared, remembered
 export folder. It remains an **early-alpha release for evaluation and development**.

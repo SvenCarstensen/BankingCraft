@@ -59,21 +59,19 @@ filename and key derivation remain compatible.
 
 ## Downloads
 
-Get the [0.2.4 alpha release](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.2.4)
-for Linux x64, Windows x64 or Apple Silicon Macs.
-
-Version 0.2.5 is still in development; its publication has been stopped.
-It adds last-month,
+Get the [0.2.5 alpha release](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.2.5)
+for Linux x64, Windows x64 or Apple Silicon Macs. Version 0.2.5 adds last-month,
 previous-month and custom date filters, with All selected when opening transactions
 or switching accounts. Export the filtered transactions as PDF, CSV or camt.052,
 choose the filename and folder, and reuse the last export folder across formats
-and app restarts.
+and app restarts. Unsupported characters no longer abort PDF exports; they are
+shown as explicit Unicode codes when no available font can render them.
 The existing [0.1.0 Intel download](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.1.0)
 remains available unchanged. The macOS app and DMG are Developer ID signed and Apple notarized.
 The signing identity is **Sven Carstensen (Y322FFQ9N6)**, the authorized Apple account;
 AppCreation GmbH remains the app's publisher. Windows packages are not Authenticode signed.
 
-See the [planned 0.2.5 release notes](docs/release-notes.md) and
+See the [0.2.5 release notes](docs/release-notes.md) and
 [installation instructions](docs/releases.md) for package choices, signature verification
 and platform requirements. Existing vaults remain compatible; the alpha limitations above
 still apply. Earlier `v0.0.10` downloads do not contain these backend and signing updates.

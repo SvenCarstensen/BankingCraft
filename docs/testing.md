@@ -31,7 +31,9 @@ unassigned/private-use/noncharacter codepoints, formatting characters, multiple
 scripts, output-file replacement and an environment without system fonts. Rendered
 PDFs and extracted text confirm the labels, following text, selected transaction
 order and complete long references. The six-page report was visually inspected.
-The release remains stopped; these fixes have only been built locally in Debug mode.
+The corrected source subsequently passed hosted CI on Linux, Windows and macOS,
+plus the dependency audit. Publication was then requested again and uses fresh
+packages from the corrected source. Local development used Debug builds throughout.
 
 The release uses the existing hosted Linux x64, Windows x64 and macOS ARM64
 pipeline, including native offline validation, packaged startup checks and Apple

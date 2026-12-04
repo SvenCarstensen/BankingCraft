@@ -11,10 +11,9 @@ including its Intel package and checksums, remain available unchanged.
 
 ## Downloads and installation
 
-Get [version 0.2.4](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.2.4)
+Get [version 0.2.5](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.2.5)
 from GitHub Releases. It is an early-alpha release for evaluation.
-The filenames below use `VERSION=0.2.4`; choose the package for your operating system and CPU.
-Version 0.2.5 is not published; its release run was cancelled during PDF-export correction.
+The filenames below use `VERSION=0.2.5`; choose the package for your operating system and CPU.
 
 | Asset | Target and installation |
 | --- | --- |
@@ -49,13 +48,15 @@ including limited live bank/payment validation. Public builds use BankingCraft's
 registered FinTS identity; activation may still vary by bank. Machine-local test overrides
 and banking data are excluded from release packages. Packaged startup tests do not contact a bank.
 
-### Planned changes in 0.2.5 (unreleased)
+### Upgrading to 0.2.5
 
 This version adds calendar-month and custom date filters, opens the transaction
 view with All selected, and exports the filtered selection as PDF. PDF, CSV and
 camt.052 exports let you choose a filename and folder. The last selected export
 folder is shared across formats and remembered after restarting the app. If that
 folder is unavailable, the dialog starts in Downloads or the home folder.
+Unsupported characters no longer abort PDF export. The report uses fallback fonts
+and bitmap emoji support, or shows an explicit Unicode code with an explanatory note.
 Existing encrypted vaults require no migration. Export-folder preferences are
 stored separately from the vault; existing banking data is unchanged.
 
