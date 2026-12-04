@@ -1,4 +1,4 @@
-# BankingCraft 0.2.5
+# BankingCraft 0.2.5 (unreleased)
 
 Version 0.2.5 adds transaction date filters, PDF export and a shared, remembered
 export folder. It remains an **early-alpha release for evaluation and development**.
@@ -19,6 +19,9 @@ export folder. It remains an **early-alpha release for evaluation and developmen
   with account and filter information, currency totals and page numbers.
 - Preserve long references and Unicode text; long reports continue across pages.
   Pending transactions are labelled and excluded from income/expense totals.
+- Missing glyphs never abort the export: use bundled fallback fonts and bitmap
+  emoji support, or show an explicit Unicode code such as `[U+0378]` with an
+  explanatory note. Reflow these labels before paginating the report.
 - Choose the filename and destination in the native save dialog for PDF, CSV and
   camt.052 XML. Existing files use the system's replacement confirmation.
 - Reuse the last selected export folder across all three formats and after an
@@ -47,7 +50,7 @@ The shared export folder is a separate local preference containing only a direct
 
 ## Validation
 
-Local checks passed 214 workspace tests (8 explicitly ignored tests), Clippy with
+Local checks passed 216 workspace tests (8 explicitly ignored tests), Clippy with
 warnings treated as errors, a Debug build and 25 release-tooling tests. The
 RustSec audit passed with the four existing unmaintained-package warnings.
 

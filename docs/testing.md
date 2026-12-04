@@ -2,11 +2,11 @@
 
 ## Version 0.2.5 release preparation — December 4, 2026
 
-The versioned workspace passed **214 tests** (8 explicitly ignored tests), and
+The versioned workspace passed **216 tests** (8 explicitly ignored tests), and
 **25 release-tooling tests** passed. The RustSec audit passed with no vulnerability,
 unsoundness or yanked-crate failures; the four existing unmaintained-package
 warnings remain visible. Clippy with warnings treated as errors, a local Debug
-build, version metadata and the license bundle for 506 external packages also
+build, version metadata and the license bundle for 508 external packages also
 passed.
 
 New coverage checks full last/previous calendar months, year boundaries, leap
@@ -22,6 +22,16 @@ PDF text verified the exact transaction selection/order, both currencies,
 unknown dates, pending items, Unicode and all 220 repetitions in a long purpose.
 The transaction toolbar was checked at 1100 and 1360 pixels in all four languages.
 These checks do not replace interactive validation on every platform.
+
+A reported missing-font error stopped the 0.2.5 publication before a tag or release
+was created. A regression reproduced the failure with symbols and emoji. Missing
+glyphs now use explicit Unicode labels instead of aborting; bundled fonts are
+included in the fallback chain and bitmap emoji rendering is enabled. Tests cover
+unassigned/private-use/noncharacter codepoints, formatting characters, multiple
+scripts, output-file replacement and an environment without system fonts. Rendered
+PDFs and extracted text confirm the labels, following text, selected transaction
+order and complete long references. The six-page report was visually inspected.
+The release remains stopped; these fixes have only been built locally in Debug mode.
 
 The release uses the existing hosted Linux x64, Windows x64 and macOS ARM64
 pipeline, including native offline validation, packaged startup checks and Apple

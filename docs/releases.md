@@ -11,9 +11,10 @@ including its Intel package and checksums, remain available unchanged.
 
 ## Downloads and installation
 
-Get [version 0.2.5](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.2.5)
+Get [version 0.2.4](https://github.com/SvenCarstensen/BankingCraft/releases/tag/v0.2.4)
 from GitHub Releases. It is an early-alpha release for evaluation.
-The filenames below use `VERSION=0.2.5`; choose the package for your operating system and CPU.
+The filenames below use `VERSION=0.2.4`; choose the package for your operating system and CPU.
+Version 0.2.5 is not published; its release run was cancelled during PDF-export correction.
 
 | Asset | Target and installation |
 | --- | --- |
@@ -48,7 +49,7 @@ including limited live bank/payment validation. Public builds use BankingCraft's
 registered FinTS identity; activation may still vary by bank. Machine-local test overrides
 and banking data are excluded from release packages. Packaged startup tests do not contact a bank.
 
-### Upgrading to 0.2.5
+### Planned changes in 0.2.5 (unreleased)
 
 This version adds calendar-month and custom date filters, opens the transaction
 view with All selected, and exports the filtered selection as PDF. PDF, CSV and

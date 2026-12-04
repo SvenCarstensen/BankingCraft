@@ -105,33 +105,85 @@ type FontKey = (u64, u32, Vec<i16>);
 
 struct Report {
     fonts: FontContext,
+    font_families: String,
     layout: LayoutContext<()>,
     pdf_fonts: HashMap<FontKey, Font>,
     pages: Vec<Vec<Paint>>,
     y: f32,
     in_table: bool,
+    escaped_characters: bool,
 }
 
 impl Report {
     fn new() -> Result<Self, String> {
-        let mut fonts = FontContext::new();
+        Self::with_fonts(FontContext::new())
+    }
+
+    fn with_fonts(mut fonts: FontContext) -> Result<Self, String> {
         // The app's bundled font also permits export on systems without a sans-serif font.
         let defaults = egui::FontDefinitions::default();
+        let mut font_families =
+            "Arial, Helvetica, 'Segoe UI', 'Noto Sans', Ubuntu, sans-serif".to_string();
         for data in defaults.font_data.values() {
-            fonts
+            let registered = fonts
                 .collection
                 .register_fonts(parley::fontique::Blob::from(data.font.to_vec()), None);
+            // Registration alone does not put a bundled symbol font in the fallback chain.
+            for (id, _) in registered {
+                if let Some(name) = fonts.collection.family_name(id) {
+                    font_families.push_str(&format!(", '{name}'"));
+                }
+            }
         }
         let mut report = Self {
             fonts,
+            font_families,
             layout: LayoutContext::new(),
             pdf_fonts: HashMap::new(),
             pages: Vec::new(),
             y: MARGIN,
             in_table: false,
+            escaped_characters: false,
         };
         report.new_page()?;
         Ok(report)
+    }
+
+    fn shape(
+        &mut self,
+        text: &str,
+        width: f32,
+        size: f32,
+        bold: bool,
+        right: bool,
+    ) -> parley::Layout<()> {
+        let mut builder = self
+            .layout
+            .ranged_builder(&mut self.fonts, text, 1., false);
+        builder.push_default(StyleProperty::FontFamily(FontFamily::Source(
+            self.font_families.as_str().into(),
+        )));
+        builder.push_default(StyleProperty::FontSize(size));
+        builder.push_default(StyleProperty::FontWeight(FontWeight::new(if bold {
+            700.
+        } else {
+            400.
+        })));
+        builder.push_default(StyleProperty::LineHeight(LineHeight::FontSizeRelative(
+            1.35,
+        )));
+        builder.push_default(StyleProperty::OverflowWrap(OverflowWrap::Anywhere));
+        let mut layout = builder.build(text);
+        layout.break_all_lines(Some(width));
+        layout.align(
+            if right {
+                Alignment::End
+            } else {
+                Alignment::Start
+            },
+            Default::default(),
+        );
+        layout
     }
 
     fn lines(
@@ -144,37 +196,43 @@ impl Report {
         color: [u8; 3],
     ) -> Result<Vec<TextLine>, String> {
         // Treat bank-provided strings as text, never PDF instructions or markup.
-        let text: Arc<str> = text
+        let mut text: Arc<str> = text
             .chars()
             .map(|c| if c.is_control() && c != '\n' { ' ' } else { c })
             .collect::<String>()
             .into();
-        let mut builder = self
-            .layout
-            .ranged_builder(&mut self.fonts, &text, 1., false);
-        builder.push_default(StyleProperty::FontFamily(FontFamily::Source(
-            "Arial, Helvetica, 'Segoe UI', 'Noto Sans', Ubuntu, sans-serif".into(),
-        )));
-        builder.push_default(StyleProperty::FontSize(size));
-        builder.push_default(StyleProperty::FontWeight(FontWeight::new(if bold {
-            700.
-        } else {
-            400.
-        })));
-        builder.push_default(StyleProperty::LineHeight(LineHeight::FontSizeRelative(
-            1.35,
-        )));
-        builder.push_default(StyleProperty::OverflowWrap(OverflowWrap::Anywhere));
-        let mut layout = builder.build(&text);
-        layout.break_all_lines(Some(width));
-        layout.align(
-            if right {
-                Alignment::End
-            } else {
-                Alignment::Start
-            },
-            Default::default(),
-        );
+        let mut layout = self.shape(&text, width, size, bold, right);
+        let mut missing = Vec::new();
+        for line in layout.lines() {
+            for run in line.runs() {
+                for cluster in run.visual_clusters() {
+                    if !cluster.is_hard_line_break() && cluster.glyphs().any(|g| g.id == 0) {
+                        missing.push(cluster.text_range());
+                    }
+                }
+            }
+        }
+        if !missing.is_empty() {
+            // Some fonts have an empty .notdef glyph. Spell out unsupported characters
+            // instead, so they cannot silently disappear. ASCII is covered by our bundled
+            // fonts; reflow the text before pagination to accommodate the longer labels.
+            missing.sort_by_key(|range| range.start);
+            let mut ranges = missing.iter().peekable();
+            let mut escaped = String::new();
+            for (offset, character) in text.char_indices() {
+                while ranges.peek().is_some_and(|range| range.end <= offset) {
+                    ranges.next();
+                }
+                if ranges.peek().is_some_and(|range| range.contains(&offset)) {
+                    escaped.push_str(&format!("[U+{:04X}]", character as u32));
+                } else {
+                    escaped.push(character);
+                }
+            }
+            text = escaped.into();
+            layout = self.shape(&text, width, size, bold, right);
+            self.escaped_characters = true;
+        }
         let mut lines = Vec::new();
         for line in layout.lines() {
             let metrics = line.metrics();
@@ -218,12 +276,8 @@ impl Report {
                         continue;
                     }
                     for glyph in cluster.glyphs() {
-                        if glyph.id == 0 {
-                            return Err(i18n::tr(
-                                "Für ein Zeichen im PDF-Export fehlt eine passende Schrift.",
-                            )
-                            .into());
-                        }
+                        // Even a residual .notdef glyph is a valid PDF marker, never a
+                        // reason to abort an otherwise complete transaction export.
                         glyphs.push(KrillaGlyph::new(
                             GlyphId::new(glyph.id),
                             glyph.advance / size,
@@ -368,6 +422,16 @@ impl Report {
     }
 
     fn finish(mut self) -> Result<Vec<u8>, String> {
+        if self.escaped_characters {
+            self.in_table = false;
+            self.y += 8.;
+            self.paragraph(
+                i18n::tr("Nicht darstellbare Zeichen sind als Unicode-Code in eckigen Klammern angegeben, z. B. [U+1F6D2]."),
+                8.,
+                false,
+                MUTED,
+            )?;
+        }
         let total = self.pages.len();
         for page in 0..total {
             let text = i18n::tr_format!("Seite {} von {}", page + 1, total);
@@ -604,6 +668,62 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
+    fn pdf_export_handles_missing_glyphs_and_unicode_formatting() {
+        let mut report = Report::new().unwrap();
+        for text in [
+            "Umlaute ÄÖÜäöüß, Euro €, Gedankenstrich – und Apostroph ’",
+            "Zeile\nZeile\r\nZeile\tTab",
+            "Formatierung: \u{00ad}\u{200b}\u{200c}\u{200d}\u{2060}\u{feff}\u{fe0f}",
+            "Trennzeichen: \u{0085}\u{2028}\u{2029}",
+            "Symbole: ✓ ⚠ ★ 🏦 🛒 ❤️",
+            "International: Ελληνικά Україна العربية 中文 日本語",
+            "Unbekannt: \u{0378}\u{e000}\u{f0000}\u{10ffff}",
+        ] {
+            report
+                .paragraph(text, 9., false, INK)
+                .unwrap_or_else(|error| panic!("{text:?}: {error}"));
+        }
+        let bytes = report.finish().unwrap();
+        assert!(bytes.starts_with(b"%PDF-"));
+        if let Some(directory) = std::env::var_os("BANKINGCRAFT_PDF_PREVIEW") {
+            let directory = PathBuf::from(directory);
+            std::fs::create_dir_all(&directory).unwrap();
+            std::fs::write(directory.join("unicode-fallback.pdf"), bytes).unwrap();
+        }
+    }
+
+    #[test]
+    fn pdf_export_without_system_fonts_marks_unknown_characters_and_keeps_following_text() {
+        let fonts = FontContext {
+            collection: parley::fontique::Collection::new(parley::fontique::CollectionOptions {
+                system_fonts: false,
+                ..Default::default()
+            }),
+            source_cache: Default::default(),
+        };
+        let mut report = Report::with_fonts(fonts).unwrap();
+        let text = "Müller €: \u{0378}\u{f0000}\u{10ffff} ENDE 123,45 EUR";
+        let lines = report.lines(text, 110., 9., false, false, INK).unwrap();
+        assert!(lines.len() > 1, "Fallback labels must wrap before pagination");
+        assert_eq!(lines[0].text.as_ref(), "Müller €: [U+0378][U+F0000][U+10FFFF] ENDE 123,45 EUR");
+        assert!(report.escaped_characters);
+        for line in &lines {
+            for run in &line.runs {
+                assert!(run.glyphs.iter().all(|glyph| glyph.glyph_id != GlyphId::new(0)));
+            }
+        }
+        report.paragraph(text, 9., false, INK).unwrap();
+        report.paragraph("Nachfolgender Umsatz: 987,65 EUR", 9., false, INK).unwrap();
+        let bytes = report.finish().unwrap();
+        assert!(bytes.starts_with(b"%PDF-"));
+        if let Some(directory) = std::env::var_os("BANKINGCRAFT_PDF_PREVIEW") {
+            let directory = PathBuf::from(directory);
+            std::fs::create_dir_all(&directory).unwrap();
+            std::fs::write(directory.join("unicode-without-system-fonts.pdf"), bytes).unwrap();
+        }
+    }
+
+    #[test]
     fn pdf_export_renders_visible_order_unicode_and_multipage_purposes() {
         i18n::with_language(i18n::Language::German, || {
             let app = crate::AppWindow::new().unwrap();
@@ -641,6 +761,9 @@ mod tests {
                 if i == 4 {
                     tx.purpose = format!("REFERENZ-{}-ENDE", "1234567890".repeat(60));
                 }
+                if i == 5 {
+                    tx.purpose = "Sonderzeichen: ✓ 🏦 🛒 \u{0378}\u{f0000}\u{10ffff}. Danach vollständiger Verwendungszweck.".into();
+                }
                 vault.transactions.push(crate::store::StoredTx {
                     account_id: account,
                     tx,
@@ -671,7 +794,8 @@ mod tests {
             std::fs::write(&path, b"existing PDF").unwrap();
             assert!(pdf(&vault, &[999], &selection, &path).is_err());
             assert_eq!(std::fs::read(&path).unwrap(), b"existing PDF");
-            pdf(&vault, &[0, 1, 2], &selection, &path).unwrap();
+            // A transaction with unsupported characters must not abort saving or replacing.
+            pdf(&vault, &[0, 5, 6], &selection, &path).unwrap();
             assert!(std::fs::read(&path).unwrap().starts_with(b"%PDF-"));
             assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
             std::fs::remove_dir_all(directory).unwrap();
